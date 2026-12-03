@@ -32,6 +32,7 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
 
   List<Fiche> _ouvrages = const [];
   List<Fiche> _emprunts = const [];
+
   /// Id de la fiche étudiant, lu sur l'inscription (la session ne le porte pas).
   String? _etudiantId;
   List<String> _categories = const [];
@@ -43,7 +44,8 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
   bool _messageSucces = true;
 
   bool get _estEtudiant =>
-      (context.read<AuthProvider>().user?.role ?? '').toUpperCase() == 'ETUDIANT';
+      (context.read<AuthProvider>().user?.role ?? '').toUpperCase() ==
+      'ETUDIANT';
 
   @override
   void initState() {
@@ -76,7 +78,9 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
       _erreur = null;
     });
     final service = context.read<CommunService>();
-    final academique = _estEtudiant ? context.read<EtudiantAcademiqueService>() : null;
+    final academique = _estEtudiant
+        ? context.read<EtudiantAcademiqueService>()
+        : null;
     try {
       final ouvrages = await service.ouvrages(universiteId);
       final categories = await service
@@ -85,7 +89,9 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
       // Le serveur attend l'id de la FICHE étudiant (peutAccederEtudiant), pas celui du
       // compte : envoyé, `user.id` valait 403 — réservation refusée, emprunts vides.
       final inscriptionId = user?.inscriptionId ?? '';
-      if (academique != null && _etudiantId == null && inscriptionId.isNotEmpty) {
+      if (academique != null &&
+          _etudiantId == null &&
+          inscriptionId.isNotEmpty) {
         final dossier = await academique
             .inscription(inscriptionId)
             .catchError((_) => Fiche(const {}));
@@ -98,7 +104,15 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
       if (!mounted) return;
       setState(() {
         _ouvrages = ouvrages;
-        _emprunts = emprunts;
+        // Le serveur rend tout l'historique : seuls comptent les emprunts en
+        // cours et ceux dont la pénalité de retard reste à régler.
+        _emprunts = emprunts
+            .where(
+              (e) =>
+                  e.texte('statut') == 'EN_COURS' ||
+                  e.donnees['penaliteDue'] == true,
+            )
+            .toList();
         _categories = categories
             .map((c) => c.texte('nom', alias: const ['libelle']))
             .where((n) => n.isNotEmpty)
@@ -117,7 +131,8 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
   List<Fiche> get _ouvragesFiltres {
     final terme = _recherche.trim().toLowerCase();
     return _ouvrages.where((o) {
-      if (_categorie != null && o.texte('categorie') != _categorie) return false;
+      if (_categorie != null && o.texte('categorie') != _categorie)
+        return false;
       if (terme.isEmpty) return true;
       return o.texte('titre').toLowerCase().contains(terme) ||
           o.texte('auteur').toLowerCase().contains(terme) ||
@@ -137,7 +152,10 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
           ? null
           : TabBar(
               controller: onglets,
-              tabs: const [Tab(text: 'Catalogue'), Tab(text: 'Mes emprunts')],
+              tabs: const [
+                Tab(text: 'Catalogue'),
+                Tab(text: 'Mes emprunts'),
+              ],
             ),
       corps: EtatRequete(
         chargement: _chargement || onglets == null,
@@ -159,11 +177,11 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
               child: onglets == null
                   ? const SizedBox.shrink()
                   : (_estEtudiant
-                      ? TabBarView(
-                          controller: onglets,
-                          children: [_catalogue(), _mesEmprunts()],
-                        )
-                      : _catalogue()),
+                        ? TabBarView(
+                            controller: onglets,
+                            children: [_catalogue(), _mesEmprunts()],
+                          )
+                        : _catalogue()),
             ),
           ],
         ),
@@ -240,8 +258,15 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, i) {
         final emprunt = _emprunts[i];
-        final retour = emprunt.date('dateRetourPrevue', alias: const ['dateRetour']);
-        final enRetard = retour != null && retour.isBefore(DateTime.now());
+        final retour = emprunt.date(
+          'dateRetourPrevue',
+          alias: const ['dateRetour'],
+        );
+        final enCours =
+            emprunt.texte('statut', defaut: 'EN_COURS') == 'EN_COURS';
+        final enRetard =
+            enCours && retour != null && retour.isBefore(DateTime.now());
+        final penaliteDue = emprunt.donnees['penaliteDue'] == true;
 
         return CartePortail(
           child: Column(
@@ -258,15 +283,20 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
                         defaut: 'Emprunt',
                       ),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   Pastille(
-                    texte: enRetard ? 'En retard' : 'En cours',
-                    couleur:
-                        enRetard ? AppTheme.statutRouge : AppTheme.statutVert,
+                    texte: penaliteDue
+                        ? 'Pénalité à régler'
+                        : enRetard
+                        ? 'En retard'
+                        : 'En cours',
+                    couleur: penaliteDue || enRetard
+                        ? AppTheme.statutRouge
+                        : AppTheme.statutVert,
                   ),
                 ],
               ),
@@ -279,20 +309,32 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
                 libelle: 'À rendre avant le',
                 valeur: formatDateObjet(retour),
               ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => _prolonger(emprunt),
-                  icon: const Icon(Icons.more_time_rounded, size: 16),
-                  label: const Text('Prolonger de 7 jours'),
-                  style: TextButton.styleFrom(
-                    foregroundColor:
-                        AppTheme.accentLisible(context, AppTheme.statutBleu),
-                    visualDensity: VisualDensity.compact,
+              if (penaliteDue)
+                LigneDetail(
+                  libelle: 'Pénalité',
+                  valeur:
+                      '${emprunt.entier('penalite')} FC, à régler à la caisse',
+                ),
+              // Un emprunt en retard ne se prolonge pas (refus du serveur) :
+              // le livre se rapporte à la bibliothèque.
+              if (enCours && !enRetard) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => _prolonger(emprunt),
+                    icon: const Icon(Icons.more_time_rounded, size: 16),
+                    label: const Text('Prolonger de 7 jours'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTheme.accentLisible(
+                        context,
+                        AppTheme.statutBleu,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         );
@@ -314,10 +356,19 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
       return;
     }
     try {
-      await context.read<CommunService>().reserverOuvrage(ouvrage.id, etudiantId);
+      final reponse = await context.read<CommunService>().reserverOuvrage(
+        ouvrage.id,
+        etudiantId,
+      );
       if (!mounted) return;
+      // Sans date d'expiration, le livre est sorti : la réservation est en
+      // file d'attente, le délai de retrait s'ouvre à son retour.
+      final enFile = reponse.texteOuNul('dateExpiration') == null;
       setState(() {
-        _message = 'Réservation enregistrée pour « ${ouvrage.texte('titre')} ».';
+        _message = enFile
+            ? "« ${ouvrage.texte('titre')} » est sorti : vous êtes dans la file d'attente, "
+                  'vous aurez 48 h pour le retirer dès son retour.'
+            : 'Réservation enregistrée pour « ${ouvrage.texte('titre')} » : 48 h pour la retirer.';
         _messageSucces = true;
       });
       await _charger();
@@ -370,9 +421,9 @@ class _CarteOuvrage extends StatelessWidget {
                 child: Text(
                   ouvrage.texte('titre', defaut: 'Ouvrage'),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -429,19 +480,22 @@ class _CarteOuvrage extends StatelessWidget {
                 ),
             ],
           ),
-          // Réserver un ouvrage à zéro exemplaire ne peut qu'échouer côté
-          // serveur : le bouton disparaît plutôt que d'annoncer un refus.
-          if (onReserver != null && disponibles > 0) ...[
+          // Un ouvrage sorti se réserve aussi : on prend place dans la file.
+          if (onReserver != null) ...[
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: onReserver,
                 icon: const Icon(Icons.bookmark_add_rounded, size: 16),
-                label: const Text('Réserver'),
+                label: Text(
+                  disponibles > 0 ? 'Réserver' : "Réserver (file d'attente)",
+                ),
                 style: TextButton.styleFrom(
-                  foregroundColor:
-                      AppTheme.accentLisible(context, AppTheme.statutBleu),
+                  foregroundColor: AppTheme.accentLisible(
+                    context,
+                    AppTheme.statutBleu,
+                  ),
                   visualDensity: VisualDensity.compact,
                 ),
               ),
