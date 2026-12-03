@@ -135,8 +135,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
     try {
       // POST /api/auth/changer-mot-de-passe : le backend applique la
-      // politique complète (8 caractères, majuscule, chiffre, caractère
-      // spécial, différence avec l'ancien) et révoque les autres sessions.
+      // politique (8 caractères, majuscule, minuscule, caractère spécial,
+      // différence avec l'ancien) et révoque les autres sessions.
       await context.read<AuthProvider>().changerMotDePasse(
             ancien: _currentPasswordController.text,
             nouveau: _newPasswordController.text,
@@ -738,7 +738,6 @@ class _CriteriaMotDePasse extends StatelessWidget {
     final hasMinLength = password.length >= 8;
     final hasUppercase = password.contains(RegExp(r'[A-Z]'));
     final hasLowercase = password.contains(RegExp(r'[a-z]'));
-    final hasNumbers = password.contains(RegExp(r'[0-9]'));
     final hasSpecialChars = password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'));
 
     return Column(
@@ -762,10 +761,6 @@ class _CriteriaMotDePasse extends StatelessWidget {
         _CritereItem(
           label: 'Une lettre minuscule',
           isValid: hasLowercase,
-        ),
-        _CritereItem(
-          label: 'Un chiffre',
-          isValid: hasNumbers,
         ),
         _CritereItem(
           label: 'Un caractère spécial',
