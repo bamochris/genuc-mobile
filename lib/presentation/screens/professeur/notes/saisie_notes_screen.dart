@@ -240,7 +240,7 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
         _dernierEnregistrement = DateTime.now();
         _enregistrementAuto = false;
         if (!automatique) {
-          _message = 'Toutes les notes ont été enregistrées.';
+          _message = 'Brouillon enregistré. « Soumettre » l\'envoie au chef de département.';
           _messageSucces = true;
         }
       });
@@ -258,12 +258,44 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
     }
   }
 
+  /// Enregistre les dernières saisies puis soumet les brouillons au chef de département.
+  Future<void> _soumettre() async {
+    final coursId = _coursId;
+    final annee = _annee;
+    if (coursId == null || annee == null) return;
+    await _enregistrer();
+    if (!mounted || !_messageSucces) return;
+    try {
+      final reponse = await _service.soumettreNotes(coursId, annee);
+      if (!mounted) return;
+      setState(() {
+        _message = reponse.texte('message',
+            defaut: 'Notes soumises au chef de département.');
+        _messageSucces = true;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _message = e.message;
+        _messageSucces = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return PagePortail(
       titre: 'Saisie des notes',
       sousTitre: 'Encodage par cours et année académique',
       onRafraichir: _chargerCours,
+      actions: [
+        if (_etudiants.isNotEmpty)
+          TextButton.icon(
+            onPressed: _soumettre,
+            icon: const Icon(Icons.send_rounded),
+            label: const Text('Soumettre'),
+          ),
+      ],
       floatingActionButton: _etudiants.isEmpty
           ? null
           : FloatingActionButton.extended(

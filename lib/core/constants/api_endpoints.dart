@@ -480,6 +480,9 @@ class ApiEndpoints {
   static String notesCalcul(String coursId) => '/api/notes/cours/$coursId/calcul';
   static String notesLot(String coursId, String annee) =>
       '/api/notes/lot/$coursId/$annee';
+  /// Passe les brouillons (EN_COURS) du cours à SOUMISE, chez le chef de département.
+  static String notesSoumettre(String coursId, String annee) =>
+      '/api/notes/soumettre/$coursId/$annee';
   static String notesExport(String coursId, String annee) =>
       '/api/notes/import-export/export/$coursId/$annee';
   static const String notesImport = '/api/notes/import-export/import';

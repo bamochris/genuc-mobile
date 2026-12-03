@@ -184,7 +184,14 @@ class ProfesseurPedagogieService extends ServiceApi {
       poster(
         ApiEndpoints.notesLot(coursId, Uri.encodeComponent(annee)),
         corps: notes,
+        // Brouillon : rien ne part au chef de département sans `soumettreNotes`.
+        parametres: const {'brouillon': true},
         contexte: 'Les notes n\'ont pas pu être enregistrées.',
+      );
+
+  Future<Fiche> soumettreNotes(String coursId, String annee) => poster(
+        ApiEndpoints.notesSoumettre(coursId, Uri.encodeComponent(annee)),
+        contexte: 'Les notes n\'ont pas pu être soumises.',
       );
 
   Future<Fiche> lancerCalcul(String coursId, {String? annee}) => poster(

@@ -7,6 +7,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../data/services/appel_api.dart';
 import '../../../data/services/commun_service.dart';
+import '../../../data/services/etudiant_academique_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/etat_widgets.dart';
 import '../../widgets/portail_widgets.dart';
@@ -31,6 +32,8 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
 
   List<Fiche> _ouvrages = const [];
   List<Fiche> _emprunts = const [];
+  /// Id de la fiche étudiant, lu sur l'inscription (la session ne le porte pas).
+  String? _etudiantId;
   List<String> _categories = const [];
   String _recherche = '';
   String? _categorie;
@@ -73,13 +76,24 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
       _erreur = null;
     });
     final service = context.read<CommunService>();
+    final academique = _estEtudiant ? context.read<EtudiantAcademiqueService>() : null;
     try {
       final ouvrages = await service.ouvrages(universiteId);
       final categories = await service
           .categoriesBibliotheque(universiteId)
           .catchError((_) => <Fiche>[]);
-      final emprunts = _estEtudiant && (user?.id ?? '').isNotEmpty
-          ? await service.mesEmprunts(user!.id!).catchError((_) => <Fiche>[])
+      // Le serveur attend l'id de la FICHE étudiant (peutAccederEtudiant), pas celui du
+      // compte : envoyé, `user.id` valait 403 — réservation refusée, emprunts vides.
+      final inscriptionId = user?.inscriptionId ?? '';
+      if (academique != null && _etudiantId == null && inscriptionId.isNotEmpty) {
+        final dossier = await academique
+            .inscription(inscriptionId)
+            .catchError((_) => Fiche(const {}));
+        final id = dossier.texte('etudiantId');
+        _etudiantId = id.isEmpty ? null : id;
+      }
+      final emprunts = _etudiantId != null
+          ? await service.mesEmprunts(_etudiantId!).catchError((_) => <Fiche>[])
           : <Fiche>[];
       if (!mounted) return;
       setState(() {
@@ -291,7 +305,7 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
     // l'ouvrage et repartait en 400 — la réservation n'a jamais abouti depuis
     // l'application. L'étudiant est celui qui est connecté, jamais un autre :
     // le serveur le vérifie désormais.
-    final etudiantId = context.read<AuthProvider>().user?.id ?? '';
+    final etudiantId = _etudiantId ?? '';
     if (etudiantId.isEmpty) {
       setState(() {
         _message = 'Votre compte ne permet pas de réserver un ouvrage.';
