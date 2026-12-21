@@ -230,10 +230,9 @@ class _PremiereConnexionScreenState extends State<PremiereConnexionScreen> {
                 onPressed: () => setState(() => _masquer = !_masquer),
               ),
             ),
-            // La politique complète est vérifiée par le serveur, qui dit ce
-            // qui manque ; seul le plancher de la connexion est rappelé ici.
-            validator: (v) => v == null || v.length < 8
-                ? 'Au moins 8 caractères'
+            // Compte étudiant : 6 caractères suffisent (règle du serveur).
+            validator: (v) => v == null || v.length < 6
+                ? 'Au moins 6 caractères'
                 : null,
           ),
           const SizedBox(height: 16),

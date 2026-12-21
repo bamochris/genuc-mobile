@@ -379,10 +379,8 @@ class _LoginScreenState extends State<LoginScreen> {
               if (value == null || value.isEmpty) {
                 return 'Veuillez saisir votre mot de passe';
               }
-              // Le backend refuse en deçà (LoginRequest : @Size(min = 8)).
-              if (value.length < 8) {
-                return 'Le mot de passe doit contenir au moins 8 caractères';
-              }
+              // Aucune longueur exigée à la connexion : un étudiant peut avoir
+              // un mot de passe de 6 caractères (serveur, 21/12/2026).
               return null;
             },
           ),

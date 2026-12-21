@@ -120,9 +120,10 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       return;
     }
 
-    if (_newPasswordController.text.length < 8) {
+    final minimum = _estEtudiant(context) ? 6 : 8;
+    if (_newPasswordController.text.length < minimum) {
       setState(() {
-        _errorMessage = 'Le mot de passe doit contenir au moins 8 caractères';
+        _errorMessage = 'Le mot de passe doit contenir au moins $minimum caractères';
       });
       return;
     }
@@ -135,8 +136,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
     try {
       // POST /api/auth/changer-mot-de-passe : le backend applique la
-      // politique (8 caractères, majuscule, minuscule, caractère spécial,
-      // différence avec l'ancien) et révoque les autres sessions.
+      // politique (étudiant : 6 caractères ; autres comptes : 8 caractères,
+      // majuscule, minuscule, caractère spécial) et révoque les autres sessions.
       await context.read<AuthProvider>().changerMotDePasse(
             ancien: _currentPasswordController.text,
             nouveau: _newPasswordController.text,
@@ -239,7 +240,10 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 },
               ),
               const SizedBox(height: 24),
-              _CriteriaMotDePasse(password: _newPasswordController.text),
+              _CriteriaMotDePasse(
+                password: _newPasswordController.text,
+                etudiant: _estEtudiant(context),
+              ),
               const SizedBox(height: 24),
               _BoutonAction(
                 label: 'Changer le mot de passe',
@@ -728,13 +732,27 @@ class _ChampMotDePasse extends StatelessWidget {
   }
 }
 
+/// Étudiant : 6 caractères, sans autre exigence (règle du serveur depuis le
+/// 21/12/2026). L'écran sert aussi au professeur, qui garde la règle complète.
+bool _estEtudiant(BuildContext context) {
+  final role = context.read<AuthProvider>().user?.role?.toUpperCase();
+  return role == 'ETUDIANT' || role == 'STUDENT';
+}
+
 class _CriteriaMotDePasse extends StatelessWidget {
   final String password;
+  final bool etudiant;
 
-  const _CriteriaMotDePasse({required this.password});
+  const _CriteriaMotDePasse({required this.password, this.etudiant = false});
 
   @override
   Widget build(BuildContext context) {
+    if (etudiant) {
+      return _CritereItem(
+        label: 'Au moins 6 caractères',
+        isValid: password.length >= 6,
+      );
+    }
     final hasMinLength = password.length >= 8;
     final hasUppercase = password.contains(RegExp(r'[A-Z]'));
     final hasLowercase = password.contains(RegExp(r'[a-z]'));
