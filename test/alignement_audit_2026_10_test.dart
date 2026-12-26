@@ -112,7 +112,6 @@ void main() {
 
     testWidgets('la promotion d\'accueil est exigée', (tester) async {
       await monter(tester);
-      await choisir(tester, 'Filière actuelle *', 'Droit privé');
       await choisir(tester, 'Filière souhaitée *', 'Sciences économiques');
       await tester.enterText(find.byType(TextFormField).last, 'Projet professionnel');
 
@@ -125,7 +124,6 @@ void main() {
 
     testWidgets('la promotion choisie part avec la demande', (tester) async {
       final serveur = await monter(tester);
-      await choisir(tester, 'Filière actuelle *', 'Droit privé');
       await choisir(tester, 'Filière souhaitée *', 'Sciences économiques');
       await choisir(tester, 'Promotion d\'accueil *', 'L2');
       await tester.enterText(find.byType(TextFormField).last, 'Projet professionnel');
@@ -137,6 +135,10 @@ void main() {
       final corps = serveur.corpsDe('/api/demandes-academiques');
       expect(corps?['filiereSouhaiteeId'], '9');
       expect(corps?['promotionSouhaiteeId'], '22');
+      // Lus dans l'inscription, pas déclarés par l'étudiant.
+      expect(corps?['filiereActuelleId'], '4');
+      expect(corps?['etudiantId'], '70');
+      expect(corps?['inscriptionId'], '1');
     });
   });
 }
@@ -164,6 +166,14 @@ class _ServeurEnregistreur implements HttpClientAdapter {
       if (decode is Map) _corps[chemin] = Map<String, dynamic>.from(decode);
     }
 
+    if (chemin == '/api/inscriptions/1') {
+      return _json({
+        'id': 1,
+        'etudiantId': 70,
+        'filiereId': 4,
+        'filiereNom': 'Droit privé',
+      });
+    }
     if (chemin == '/api/filieres/public/disponibles') {
       return _json([
         {'id': 4, 'nom': 'Droit privé'},

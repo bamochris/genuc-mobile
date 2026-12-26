@@ -502,6 +502,22 @@ class ProfesseurPedagogieService extends ServiceApi {
   Future<List<Fiche>> calendrier(String universiteId) =>
       listeDe(ApiEndpoints.calendrierUniversite(universiteId));
 
+  /// Cours confiés, volume et étape du visa. `totalArrete` cumule les heures
+  /// arrêtées de la même année : seules celles-là sont acquises.
+  Future<List<Fiche>> maChargeHoraire() async {
+    final charges = await listeDe(ApiEndpoints.maChargeHoraire);
+    final totaux = <String, int>{};
+    for (final c in charges.where((c) => c.texte('statut') == 'ARRETEE')) {
+      totaux.update(c.texte('anneeAcademique'),
+          (t) => t + c.entier('volumeHoraire'),
+          ifAbsent: () => c.entier('volumeHoraire'));
+    }
+    return [
+      for (final c in charges)
+        Fiche({...c.donnees, 'totalArrete': totaux[c.texte('anneeAcademique')] ?? 0}),
+    ];
+  }
+
   Future<List<Fiche>> mesContrats() => listeDe(ApiEndpoints.mesContrats);
 
   Future<Fiche> monCompte(String utilisateurId) =>

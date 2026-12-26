@@ -198,4 +198,8 @@ class CommunService extends ServiceApi {
   /// l'étudiant pour demander un changement de vacation.
   Future<List<Fiche>> vacationsActives(String universiteId) =>
       listeDe(ApiEndpoints.vacationsActives(universiteId));
+
+  /// Vacations où l'établissement reçoit actuellement des inscriptions.
+  Future<List<Fiche>> vacationsOuvertes(String universiteId) =>
+      listeDe(ApiEndpoints.vacationsOuvertes(universiteId));
 }

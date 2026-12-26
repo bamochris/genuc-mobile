@@ -608,11 +608,15 @@ class ApiEndpoints {
   /// d'autres échouent, ce qui est irréversible (cf. `ImportNotes.jsx`).
   static const String notesAnalyser = '/api/notes/import-export/analyser';
 
+  static const String maChargeHoraire = '/api/charges-horaires/mienne';
+
   // ─── Vacations (jour / soir) ───────────────────────────────
   static String vacationsUniversite(String universiteId) =>
       '/api/vacations/universite/$universiteId';
   static String vacationsActives(String universiteId) =>
       '/api/vacations/universite/$universiteId/actives';
+  static String vacationsOuvertes(String universiteId) =>
+      '/api/vacations/universite/$universiteId/inscriptions-ouvertes';
   static String vacationsCoursProfesseur(String professeurId) =>
       '/api/vacations/professeur/$professeurId/cours';
   static String vacationsInscriptionsEtudiant(String etudiantId) =>

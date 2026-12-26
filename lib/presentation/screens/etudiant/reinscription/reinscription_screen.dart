@@ -32,6 +32,8 @@ class _ReinscriptionScreenState extends State<ReinscriptionScreen> {
   List<Fiche> _vacations = const [];
   List<Fiche> _documents = const [];
   Fiche? _demandeExistante;
+  String _etudiantId = '';
+  double _soldeDu = 0;
 
   String? _anneeId;
   String? _vacationId;
@@ -68,62 +70,96 @@ class _ReinscriptionScreenState extends State<ReinscriptionScreen> {
 
     final service = context.read<EtudiantAcademiqueService>();
     final commun = context.read<CommunService>();
+    final finances = context.read<StudentProvider>();
     try {
-      final demandes = await service.mesDemandes().catchError((_) => <Fiche>[]);
-      final annees =
-          await commun.anneesAcademiques().catchError((_) => <Fiche>[]);
-      final vacations = universiteId.isEmpty
-          ? <Fiche>[]
-          : await commun
-              .vacationsActives(universiteId)
-              .catchError((_) => <Fiche>[]);
-      final documents = inscriptionId.isEmpty
-          ? <Fiche>[]
-          : await service
-              .documentsPersonnels(inscriptionId)
-              .catchError((_) => <Fiche>[]);
+      if (inscriptionId.isEmpty || universiteId.isEmpty) {
+        throw const ApiException(
+            'Votre compte n\'est rattaché à aucune inscription.');
+      }
+      // Un échec se dit : tu, il ferait passer une dette pour soldée ou une
+      // demande en cours pour absente.
+      final inscription = await service.inscription(inscriptionId);
+      final demandes = await service.mesDemandes();
+      final annees = await commun.anneesAcademiques();
+      final vacations = await commun.vacationsOuvertes(universiteId);
+      final documents = await service.documentsPersonnels(inscriptionId);
+      await finances.loadSituationFinanciere();
+      final situation = finances.situationFinanciere;
+      if (finances.error != null || situation == null) {
+        throw const ApiException(
+            'Votre situation financière n\'a pas pu être chargée.');
+      }
 
       if (!mounted) return;
       setState(() {
-        _annees = annees.where((a) => a.booleen('active', defaut: true)).toList();
+        _etudiantId = inscription.texte('etudiantId');
+        _soldeDu = situation.totalReste;
+        _annees = annees;
         _vacations = vacations;
         _documents = documents;
         _demandeExistante = demandes
             .where((d) => d.texte('typeDemande') == 'REINSCRIPTION')
             .firstOrNull;
-        _anneeId ??= _annees.isNotEmpty ? _annees.first.id : null;
+        _anneeId ??= annees.where((a) => a.booleen('active')).firstOrNull?.id;
         _chargement = false;
       });
-    } on ApiException catch (e) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
-        _erreur = e.message;
+        _erreur = e is ApiException ? e.message : e.toString();
         _chargement = false;
       });
     }
   }
 
-  /// Solde restant dû, lu dans la situation financière déjà chargée par le
-  /// portail : un second appel réseau pour une valeur déjà en mémoire.
-  double get _soldeDu =>
-      context.read<StudentProvider>().situationFinanciere?.totalReste ?? 0;
+  /// Les trois pièces que le web exige aussi.
+  static const _piecesRequises = {
+    'PHOTO_IDENTITE': 'photo d\'identité',
+    'DIPLOME_ETAT': 'diplôme d\'État',
+    'ACTE_NAISSANCE': 'acte de naissance',
+  };
 
-  bool get _dossierComplet => _documents.any(
-        (d) => d.booleen('valide', alias: const ['approuve']) ||
-            d.texte('statut').toUpperCase().startsWith('VALID'),
-      );
+  List<String> get _piecesManquantes => [
+        for (final MapEntry(key: type, value: nom) in _piecesRequises.entries)
+          if (!_documents
+              .any((d) => d.texte('type') == type && d.booleen('valide')))
+            nom,
+      ];
+
+  /// Une demande refusée, annulée ou de l'an passé n'empêche pas d'en déposer
+  /// une autre.
+  bool get _demandeEnCours => const {
+        'SOUMISE',
+        'EN_VERIFICATION_ADMIN',
+        'COMPLEMENTS_DEMANDES',
+        'EN_AVIS_DEPARTEMENT',
+        'EN_AVIS_DOYEN',
+        'EN_VALIDATION_SG',
+      }.contains(_demandeExistante?.texte('statut'));
+
+  /// Une vacation se recrée chaque année : seules celles de l'année choisie.
+  List<Fiche> get _vacationsDeLAnnee => _vacations
+      .where((v) => v.texte('anneeAcademiqueId').isEmpty ||
+          v.texte('anneeAcademiqueId') == _anneeId)
+      .toList();
 
   bool get _anneeOuverte => _annees.isNotEmpty;
 
   List<(String, bool)> get _prerequis => [
         ('Une année académique est ouverte à la réinscription', _anneeOuverte),
-        ('Au moins une pièce de mon dossier est validée', _dossierComplet),
+        (
+          _piecesManquantes.isEmpty
+              ? 'Les pièces de mon dossier sont validées'
+              : 'Pièces à faire valider : ${_piecesManquantes.join(', ')}',
+          _piecesManquantes.isEmpty
+        ),
         ('Mes frais sont soldés', _soldeDu <= 0),
       ];
 
   bool get _peutEnvoyer =>
-      _demandeExistante == null &&
+      !_demandeEnCours &&
       _anneeId != null &&
+      (_vacationsDeLAnnee.isEmpty || _vacationId != null) &&
       _prerequis.every((p) => p.$2);
 
   @override
@@ -157,7 +193,9 @@ class _ReinscriptionScreenState extends State<ReinscriptionScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Demande déjà introduite',
+                            _demandeEnCours
+                                ? 'Demande en cours'
+                                : 'Ma dernière demande',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleSmall
@@ -266,16 +304,24 @@ class _ReinscriptionScreenState extends State<ReinscriptionScreen> {
                               ),
                             ))
                         .toList(),
-                    onChanged: (v) => setState(() => _anneeId = v),
+                    onChanged: (v) => setState(() {
+                      _anneeId = v;
+                      _vacationId = null;
+                    }),
                   ),
-                  if (_vacations.isNotEmpty) ...[
+                  if (_vacationsDeLAnnee.isEmpty) ...[
+                    const SizedBox(height: 14),
+                    const Text('Aucune vacation ouverte pour cette année : '
+                        'votre vacation actuelle sera reconduite.'),
+                  ] else ...[
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
+                      key: ValueKey('vacation-$_anneeId'),
                       initialValue: _vacationId,
                       isExpanded: true,
                       decoration:
-                          const InputDecoration(labelText: 'Vacation souhaitée'),
-                      items: _vacations
+                          const InputDecoration(labelText: 'Vacation souhaitée *'),
+                      items: _vacationsDeLAnnee
                           .map((v) => DropdownMenuItem(
                                 value: v.id,
                                 child: Text(
@@ -304,10 +350,7 @@ class _ReinscriptionScreenState extends State<ReinscriptionScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: _declareBourse,
-                    title: const Text('Je suis boursier'),
-                    subtitle: const Text(
-                      'Le service social vérifiera votre dossier.',
-                    ),
+                    title: const Text('Je souhaite demander une bourse'),
                     onChanged: (v) => setState(() => _declareBourse = v),
                   ),
                 ],
@@ -327,7 +370,7 @@ class _ReinscriptionScreenState extends State<ReinscriptionScreen> {
                     )
                   : const Icon(Icons.send_rounded),
               label: Text(
-                _demandeExistante != null
+                _demandeEnCours
                     ? 'Demande déjà introduite'
                     : _envoi
                         ? 'Envoi…'
@@ -356,12 +399,16 @@ class _ReinscriptionScreenState extends State<ReinscriptionScreen> {
       // brouillon, invisible du secrétariat tant qu'il n'est pas soumis.
       final creee = await service.creerDemande({
         'typeDemande': 'REINSCRIPTION',
-        'anneeAcademiqueId': _anneeId,
-        'vacationId': ?_vacationId,
-        'commentaire': _commentaire.text.trim(),
-        'declareBourse': _declareBourse,
-        'etudiantId': user?.id,
         'universiteId': user?.universiteId,
+        'etudiantId': _etudiantId,
+        'inscriptionId': user?.inscriptionId,
+        'motif': 'Réinscription pour l\'année académique '
+            '${_annees.where((a) => a.id == _anneeId).first.texte('libelle')}',
+        'justificationEtudiant': [
+          if (_declareBourse) 'Souhaite déposer une demande de bourse.',
+          _commentaire.text.trim(),
+        ].join(' ').trim(),
+        'vacationSouhaiteeId': ?_vacationId,
       });
       final id = creee.id;
       if (id.isNotEmpty) await service.soumettreDemande(id);

@@ -190,13 +190,13 @@ void main() {
       await ouvrirTiroir(tester);
 
       await taperEtAttendre(tester, find.text('Résultats'));
-      expect(find.text('Mes bulletins'), findsOneWidget);
+      expect(find.text('Mes relevés de cotes'), findsOneWidget);
 
-      await taperEtAttendre(tester, find.text('Mes bulletins'));
+      await taperEtAttendre(tester, find.text('Mes relevés de cotes'));
 
       // La page est ouverte ET les pastilles du module l'accompagnent : c'est
       // ce qui remplace les `ModuleTabs` du web.
-      expect(find.text('Mes bulletins'), findsWidgets);
+      expect(find.text('Mes relevés de cotes'), findsWidgets);
       expect(find.text('Mon parcours'), findsOneWidget);
       expect(find.text('Recours'), findsOneWidget);
     });
@@ -205,7 +205,7 @@ void main() {
       await monterPortail(tester, 'ETUDIANT');
       await ouvrirTiroir(tester);
       await taperEtAttendre(tester, find.text('Résultats'));
-      await taperEtAttendre(tester, find.text('Mes bulletins'));
+      await taperEtAttendre(tester, find.text('Mes relevés de cotes'));
 
       // Depuis les pastilles, sans repasser par le tiroir. La rangée défile
       // horizontalement : « Mon parcours » déborde de l'écran de test et doit

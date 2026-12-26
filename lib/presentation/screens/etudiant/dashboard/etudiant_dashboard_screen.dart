@@ -206,7 +206,7 @@ class _ActionsRapides extends StatelessWidget {
             ),
             _ActionTile(
               icon: Icons.download_rounded,
-              label: 'Mes bulletins',
+              label: 'Relevés de cotes',
               color: AppTheme.primary,
               chemin: '/etudiant/bulletins',
             ),

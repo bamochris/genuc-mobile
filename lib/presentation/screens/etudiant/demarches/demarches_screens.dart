@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/fichiers.dart';
 import '../../../../core/utils/formatters.dart';
@@ -206,7 +207,10 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
   final _motif = TextEditingController();
 
   Map<String, String> _cibles = const {};
-  String? _cibleActuelle;
+  // Lue dans l'inscription : l'étudiant ne déclare pas d'où il vient.
+  String _etudiantId = '';
+  String _cibleActuelle = '';
+  String _nomActuel = '';
   String? _cibleSouhaitee;
   // Promotion d'accueil dans la filière souhaitée. Le serveur l'exige depuis
   // l'audit du 08/10/2026 : sans elle, la réorientation gardait l'ancienne
@@ -236,11 +240,13 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
   }
 
   Future<void> _charger() async {
-    final universiteId = context.read<AuthProvider>().user?.universiteId;
-    if (universiteId == null || universiteId.isEmpty) {
+    final user = context.read<AuthProvider>().user;
+    final universiteId = user?.universiteId ?? '';
+    final inscriptionId = user?.inscriptionId ?? '';
+    if (universiteId.isEmpty || inscriptionId.isEmpty) {
       setState(() {
         _chargement = false;
-        _erreur = 'Établissement inconnu : impossible de charger les options.';
+        _erreur = 'Votre compte n\'est rattaché à aucune inscription.';
       });
       return;
     }
@@ -250,12 +256,37 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
       _erreur = null;
     });
     final commun = context.read<CommunService>();
+    final service = context.read<EtudiantAcademiqueService>();
     try {
-      final fiches = _estFiliere
-          ? await commun.filieres(universiteId)
-          : await commun.vacationsActives(universiteId);
+      final inscription = await service.inscription(inscriptionId);
+      final etudiantId = inscription.texte('etudiantId');
+      final String actuelle, nomActuel;
+      final List<Fiche> fiches;
+      if (_estFiliere) {
+        actuelle = inscription.texte('filiereId');
+        nomActuel = inscription.texte('filiereNom');
+        fiches = (await commun.filieres(universiteId))
+            .where((f) => f.id != actuelle)
+            .toList();
+      } else {
+        final mienne = (await service.mesVacations(etudiantId))
+            .where((v) => v.texte('inscriptionId') == inscriptionId)
+            .firstOrNull;
+        if (mienne == null) {
+          throw const ApiException('Votre inscription n\'a pas encore de '
+              'vacation : adressez-vous au secrétariat académique.');
+        }
+        actuelle = mienne.texte('vacationId');
+        nomActuel = mienne.texte('vacationNom');
+        fiches = (await commun.vacationsActives(universiteId))
+            .where((v) => v.id != actuelle && _estPourMaClasse(v, mienne))
+            .toList();
+      }
       if (!mounted) return;
       setState(() {
+        _etudiantId = etudiantId;
+        _cibleActuelle = actuelle;
+        _nomActuel = nomActuel;
         _cibles = {
           for (final f in fiches)
             f.id: f.texte('nom', alias: const ['libelle', 'intitule'], defaut: '—'),
@@ -265,10 +296,19 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _erreur = e.toString();
+        _erreur = e is ApiException ? e.message : e.toString();
         _chargement = false;
       });
     }
+  }
+
+  /// Même année, et ouverte à ma promotion (sans promotion cochée, une
+  /// vacation les dessert toutes).
+  static bool _estPourMaClasse(Fiche vacation, Fiche mienne) {
+    final promotions = vacation.listeTextes('promotionIds');
+    return vacation.texte('anneeAcademiqueId') ==
+            mienne.texte('anneeAcademiqueId') &&
+        (promotions.isEmpty || promotions.contains(mienne.texte('promotionId')));
   }
 
   @override
@@ -313,16 +353,11 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: _cibleActuelle,
-                isExpanded: true,
+              InputDecorator(
                 decoration: InputDecoration(
-                  labelText: '${_capitaliser(libelleCible)} actuelle *',
+                  labelText: '${_capitaliser(libelleCible)} actuelle',
                 ),
-                items: _optionsMenu,
-                validator: (v) =>
-                    (v == null || v.isEmpty) ? 'Champ obligatoire' : null,
-                onChanged: (v) => setState(() => _cibleActuelle = v),
+                child: Text(_nomActuel),
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
@@ -330,17 +365,13 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
                 isExpanded: true,
                 decoration: InputDecoration(
                   labelText: '${_capitaliser(libelleCible)} souhaitée *',
+                  helperText: _cibles.isEmpty
+                      ? 'Aucune autre $libelleCible ne vous est ouverte.'
+                      : null,
                 ),
                 items: _optionsMenu,
-                validator: (v) {
-                  if (v == null || v.isEmpty) return 'Champ obligatoire';
-                  // Contrôle repris du web : sans lui, le serveur accepte une
-                  // demande qui ne change rien et le dossier part en visa.
-                  if (v == _cibleActuelle) {
-                    return 'Choisissez une $libelleCible différente.';
-                  }
-                  return null;
-                },
+                validator: (v) =>
+                    (v == null || v.isEmpty) ? 'Champ obligatoire' : null,
                 onChanged: (v) {
                   setState(() => _cibleSouhaitee = v);
                   if (_estFiliere) _chargerPromotions(v);
@@ -458,7 +489,8 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
         'typeDemande': widget.type,
         'motif': _motif.text.trim(),
         'universiteId': user?.universiteId,
-        'etudiantId': user?.id,
+        'etudiantId': _etudiantId,
+        'inscriptionId': user?.inscriptionId,
         if (_estFiliere) ...{
           'filiereActuelleId': _cibleActuelle,
           'filiereSouhaiteeId': _cibleSouhaitee,
@@ -481,7 +513,6 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
         _message = 'Demande soumise. Suivez-la dans « Suivi de mes demandes ».';
         _messageSucces = true;
         _motif.clear();
-        _cibleActuelle = null;
         _cibleSouhaitee = null;
         _promotionSouhaitee = null;
         _promotions = const {};

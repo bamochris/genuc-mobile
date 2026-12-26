@@ -57,7 +57,7 @@ class _BulletinsScreenState extends State<BulletinsScreen> {
     if (inscriptionId.isEmpty) {
       setState(() {
         _chargement = false;
-        _erreur = 'Aucune inscription active : bulletins indisponibles.';
+        _erreur = 'Aucune inscription active : relevés indisponibles.';
       });
       return;
     }
@@ -95,7 +95,7 @@ class _BulletinsScreenState extends State<BulletinsScreen> {
   @override
   Widget build(BuildContext context) {
     return PagePortail(
-      titre: 'Mes bulletins',
+      titre: 'Mes relevés de cotes',
       sousTitre: _annee ?? 'Toutes années',
       onRafraichir: _charger,
       actions: [

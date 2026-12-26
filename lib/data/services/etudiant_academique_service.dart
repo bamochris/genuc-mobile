@@ -90,7 +90,7 @@ class EtudiantAcademiqueService extends ServiceApi {
   Future<List<Fiche>> bulletins(String inscriptionId, {String? annee}) => listeDe(
         ApiEndpoints.etudiantBulletins(inscriptionId),
         parametres: annee != null ? {'annee': annee} : null,
-        contexte: 'Vos bulletins n\'ont pas pu être chargés.',
+        contexte: 'Vos relevés n\'ont pas pu être chargés.',
       );
 
   Future<Fiche> bulletinDeliberation(String inscriptionId) =>
@@ -425,6 +425,10 @@ class EtudiantAcademiqueService extends ServiceApi {
         ApiEndpoints.inscription(inscriptionId),
         contexte: 'Votre dossier d\'inscription n\'a pas pu être lu.',
       );
+
+  /// Les vacations de l'étudiant, une ligne par inscription.
+  Future<List<Fiche>> mesVacations(String etudiantId) =>
+      listeDe(ApiEndpoints.vacationsInscriptionsEtudiant(etudiantId));
 
   Future<List<Fiche>> equivalences(String utilisateurId) =>
       listeDe(ApiEndpoints.equivalencesEtudiant(utilisateurId));

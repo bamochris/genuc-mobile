@@ -422,7 +422,7 @@ class MenuPortail {
           ),
           Destination(
             chemin: '/etudiant/bulletins',
-            libelle: 'Mes bulletins',
+            libelle: 'Mes relevés de cotes',
             icone: Icons.description_rounded,
             couleur: _rouge,
             construire: (_) => const BulletinsScreen(),
@@ -732,6 +732,13 @@ class MenuPortail {
             icone: Icons.folder_rounded,
             couleur: _bleu,
             construire: (_) => const SupportsCoursScreen(),
+          ),
+          Destination(
+            chemin: '/professeur/charge-horaire',
+            libelle: 'Ma charge horaire',
+            icone: Icons.timelapse_rounded,
+            couleur: _ambre,
+            construire: (_) => const MaChargeHoraireScreen(),
           ),
           Destination(
             chemin: '/professeur/mes-cours/planning',

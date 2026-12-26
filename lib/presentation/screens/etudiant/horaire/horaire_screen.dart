@@ -125,15 +125,20 @@ class _HoraireScreenState extends State<HoraireScreen>
 
     final service = context.read<EtudiantAcademiqueService>();
     try {
-      // Les trois routes sont indépendantes : le web les charge en parallèle
-      // et tolère l'échec de chacune (`.catch(() => [])`). Une salle d'examen
-      // absente ne doit pas vider l'emploi du temps.
+      // L'échec d'une route ne vide pas les autres, mais il se dit : une
+      // grille vide se lit « aucun cours cette semaine ».
+      final pannes = <String>[];
+      List<Fiche> panne(String nom) {
+        pannes.add(nom);
+        return const [];
+      }
+
       final resultats = await Future.wait([
         service
             .horaire(inscriptionId, semestre: _semestre)
-            .catchError((_) => <Fiche>[]),
-        service.examens(inscriptionId).catchError((_) => <Fiche>[]),
-        service.evenements(inscriptionId).catchError((_) => <Fiche>[]),
+            .catchError((_) => panne('cours')),
+        service.examens(inscriptionId).catchError((_) => panne('examens')),
+        service.evenements(inscriptionId).catchError((_) => panne('événements')),
       ]);
       if (!mounted) return;
       setState(() {
@@ -141,6 +146,9 @@ class _HoraireScreenState extends State<HoraireScreen>
         _examens = resultats[1];
         _evenements = resultats[2];
         _chargement = false;
+        if (pannes.isNotEmpty) {
+          _erreur = 'Non chargé : ${pannes.join(', ')}. Réessayez dans un instant.';
+        }
       });
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -236,7 +244,16 @@ class _HoraireScreenState extends State<HoraireScreen>
               ].where((v) => v.isNotEmpty && v != '—').join(' · '),
               detail: (f) {
                 final coef = f.decimalOuNul('coefficient');
-                return coef == null ? null : 'Coefficient ${coef.toStringAsFixed(0)}';
+                final detail = [
+                  switch (f.texte('type')) {
+                    'EXAMEN_SESSION' => 'Examen de session',
+                    'RATTRAPAGE' => 'Seconde session',
+                    'EXAMEN_DIPLO' => 'Examen de fin de cycle',
+                    _ => '',
+                  },
+                  if (coef != null) 'Coefficient ${coef.toStringAsFixed(0)}',
+                ].where((v) => v.isNotEmpty).join(' · ');
+                return detail.isEmpty ? null : detail;
               },
               couleur: AppTheme.statutRouge,
             ),

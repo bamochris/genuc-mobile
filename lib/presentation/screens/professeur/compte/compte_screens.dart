@@ -75,6 +75,54 @@ class CalendrierScreen extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────
+// Ma charge horaire
+// ─────────────────────────────────────────────────────────────
+
+class MaChargeHoraireScreen extends StatelessWidget {
+  const MaChargeHoraireScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // Instruction 013/MINESU/2011 : 180 heures par an pour un professeur.
+    // Aucun volume n'y est donné pour les autres grades.
+    final professeur = context.read<AuthProvider>().user?.role == 'PROFESSEUR';
+
+    return EcranRessource(
+      titre: 'Ma charge horaire',
+      sousTitre: 'Cours et heures qui me sont confiés',
+      messageVide:
+          'Aucune charge ne vous a encore été confiée par le département.',
+      charger: context.read<ProfesseurPedagogieService>().maChargeHoraire,
+      description: DescriptionFiche(
+        icone: Icons.timelapse_rounded,
+        titre: (f) => [f.texte('coursCode'), f.texte('coursTitre')]
+            .where((v) => v.isNotEmpty)
+            .join(' - '),
+        sousTitre: (f) => f.texteOuNul('promotionLibelle'),
+        statut: (f) => switch (f.texte('statut')) {
+          'PROPOSEE' => ('Proposée', AppTheme.statutOrange),
+          'VISEE_DOYEN' => ('Visée par la faculté', AppTheme.statutBleu),
+          'ARRETEE' => ('Arrêtée', AppTheme.statutVert),
+          'REJETEE' => ('Rejetée', AppTheme.statutRouge),
+          _ => null,
+        },
+        details: (f) => [
+          LigneDetail(libelle: 'Volume', valeur: '${f.entier('volumeHoraire')} h'),
+          if (f.texte('semestre').isNotEmpty)
+            LigneDetail(libelle: 'Semestre', valeur: f.texte('semestre')),
+          LigneDetail(
+            libelle: 'Total arrêté ${f.texte('anneeAcademique')}',
+            valeur: '${f.entier('totalArrete')} h${professeur ? ' sur 180 h' : ''}',
+          ),
+          if (f.texte('motifRejet').isNotEmpty)
+            LigneDetail(libelle: 'Motif du rejet', valeur: f.texte('motifRejet')),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
 // Mes contrats
 // ─────────────────────────────────────────────────────────────
 
