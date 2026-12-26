@@ -2,21 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../data/models/professeur/classe_cours.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../widgets/portail_widgets.dart';
 import '../../../../core/utils/export_liste.dart';
 import '../../commun/ecran_ressource.dart';
 
-/// Étudiants inscrits à un cours donné (`/api/cours/{id}/etudiants`).
+/// Étudiants d'une classe, pour un cours donné (`/api/cours/{id}/etudiants`).
 class EtudiantsCoursScreen extends StatelessWidget {
-  final String coursId;
-  final String titreCours;
+  final ClasseCours classe;
 
   const EtudiantsCoursScreen({
     super.key,
-    required this.coursId,
-    required this.titreCours,
+    required this.classe,
   });
 
   @override
@@ -25,8 +24,8 @@ class EtudiantsCoursScreen extends StatelessWidget {
 
     return EcranRessource(
       titre: 'Étudiants du cours',
-      sousTitre: titreCours,
-      messageVide: 'Aucun étudiant inscrit à ce cours.',
+      sousTitre: classe.libelle,
+      messageVide: 'Aucun étudiant inscrit dans cette classe.',
       // La liste d'appel sur papier : matricule, nom, promotion. Ni icone
       // ni pastille — ce qui se lit a l'ecran n'est pas ce qui s'imprime.
       colonnesExport: [
@@ -49,7 +48,7 @@ class EtudiantsCoursScreen extends StatelessWidget {
           valeur: (l) => '${l['filiere'] ?? ''}',
         ),
       ],
-      charger: () => service.etudiantsDuCours(coursId),
+      charger: () => service.etudiantsDeLaClasse(classe),
       description: DescriptionFiche(
         icone: Icons.groups_rounded,
         titre: (f) => [f.texte('prenom'), f.texte('nom')]
@@ -76,7 +75,7 @@ class EtudiantsCoursScreen extends StatelessWidget {
 }
 
 /// Tous les étudiants que l'enseignant peut atteindre, tous cours confondus
-/// (`/api/professeur/etudiants/disponibles/{id}`).
+/// (`/api/professeur/etudiants/{id}`).
 class MesEtudiantsScreen extends StatelessWidget {
   const MesEtudiantsScreen({super.key});
 
@@ -107,6 +106,10 @@ class MesEtudiantsScreen extends StatelessWidget {
           valeur: (l) => '${l['promotion'] ?? ''}',
         ),
         ColonneExport(
+          libelle: 'Vacation',
+          valeur: (l) => '${l['vacation'] ?? ''}',
+        ),
+        ColonneExport(
           libelle: 'Filiere',
           valeur: (l) => '${l['filiere'] ?? ''}',
         ),
@@ -121,12 +124,16 @@ class MesEtudiantsScreen extends StatelessWidget {
         statut: (f) {
           final nb = f.entier('nbNotes');
           return (
-            '$nb note${nb > 1 ? 's' : ''}',
+            '$nb cote${nb > 1 ? 's' : ''}',
             nb > 0 ? AppTheme.statutVert : AppTheme.statutNavy,
           );
         },
         details: (f) => [
           LigneDetail(libelle: 'Promotion', valeur: f.texte('promotion')),
+          LigneDetail(
+            libelle: 'Vacation',
+            valeur: f.texte('vacation', defaut: '—'),
+          ),
           LigneDetail(libelle: 'Filière', valeur: f.texte('filiere')),
         ],
       ),

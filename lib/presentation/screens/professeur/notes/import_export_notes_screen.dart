@@ -5,6 +5,7 @@ import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/fichiers.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../data/models/professeur/classe_cours.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/annees_academiques_provider.dart';
@@ -29,8 +30,8 @@ class ImportNotesScreen extends StatefulWidget {
 }
 
 class _ImportNotesScreenState extends State<ImportNotesScreen> {
-  Map<String, String> _cours = const {};
-  String? _coursId;
+  Map<String, ClasseCours> _classes = const {};
+  String? _cle;
   /// Référentiel de l'établissement, jamais l'horloge : le libellé part
   /// tel quel dans l'URL, et un exercice que personne n'a ouvert accepte
   /// ou refuse sans rien expliquer.
@@ -40,8 +41,8 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
   Fiche? _rapport;
 
   /// Sélection sur laquelle le rapport a porté. Un rapport ne vaut que pour LE
-  /// fichier, LE cours et L'année analysés : changer l'un des trois le périme.
-  ({String coursId, String annee, String fichier})? _selectionAnalysee;
+  /// fichier, LA classe et L'année analysés : changer l'un des trois le périme.
+  ({String? cle, String annee, String fichier})? _selectionAnalysee;
 
   bool _chargement = true;
   bool _traitement = false;
@@ -63,7 +64,7 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
   bool get _rapportPerime {
     final selection = _selectionAnalysee;
     if (selection == null) return false;
-    return selection.coursId != _coursId ||
+    return selection.cle != _cle ||
         selection.annee != _annee ||
         selection.fichier != _fichier?.nom;
   }
@@ -79,15 +80,11 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
     if (mounted) setState(() => _annee ??= referentiel.anneeParDefaut);
 
     try {
-      final cours = await _service.mesCours(_professeurId);
+      final classes = await _service.mesClasses(_professeurId);
       if (!mounted) return;
       setState(() {
-        _cours = {
-          for (final c in cours)
-            c.id: [c.texte('code'), c.texte('titre')]
-                .where((v) => v.isNotEmpty)
-                .join(' – '),
-        };
+        _classes = classes;
+        if (!classes.containsKey(_cle)) _cle = null;
         _chargement = false;
       });
     } on ApiException catch (e) {
@@ -102,13 +99,13 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
   @override
   Widget build(BuildContext context) {
     return PagePortail(
-      titre: 'Importer des notes',
+      titre: 'Importer des cotes',
       sousTitre: 'Classeur Excel (.xlsx, .xls)',
       onRafraichir: _chargerCours,
       corps: EtatRequete(
         chargement: _chargement,
         erreur: _erreur,
-        vide: _cours.isEmpty,
+        vide: _classes.isEmpty,
         onReessayer: _chargerCours,
         iconeVide: Icons.menu_book_rounded,
         messageVide: 'Aucun cours ne vous est attribué.',
@@ -123,9 +120,10 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
                 onFermer: () => setState(() => _message = null),
               ),
             SelecteurCours(
-              valeur: _coursId,
-              cours: _cours,
-              onChange: (v) => setState(() => _coursId = v),
+              libelle: 'Classe et cours',
+              valeur: _cle,
+              cours: _classes.map((cle, c) => MapEntry(cle, c.libelle)),
+              onChange: (v) => setState(() => _cle = v),
             ),
             const SizedBox(height: 12),
             Builder(builder: (context) {
@@ -150,7 +148,7 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
                   Text(
                     '• Colonnes : MATRICULE, NOTE_TP, NOTE_INTERRO, '
                     'NOTE_EXAMEN, APPRECIATION\n'
-                    '• Seul le MATRICULE est obligatoire, les notes sont '
+                    '• Seul le MATRICULE est obligatoire, les cotes sont '
                     'facultatives\n'
                     '• Le matricule doit correspondre exactement à celui du '
                     'système',
@@ -238,12 +236,12 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
   }
 
   Future<void> _analyser() async {
-    final coursId = _coursId;
+    final classe = _classes[_cle];
     final fichier = _fichier;
     final annee = _annee;
-    if (coursId == null || fichier == null) {
+    if (classe == null || fichier == null) {
       setState(() {
-        _message = 'Sélectionnez un cours et un fichier.';
+        _message = 'Sélectionnez une classe, un cours et un fichier.';
         _messageSucces = false;
       });
       return;
@@ -267,7 +265,7 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
       // `professeurId` retire : la route est bornee au cours et lit l'auteur
       // dans le jeton.
       final rapport = await _service.analyserFichierNotes(
-        coursId: coursId,
+        classe: classe,
         annee: annee,
         cheminFichier: fichier.chemin,
         nomFichier: fichier.nom,
@@ -276,9 +274,9 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
       setState(() {
         _rapport = rapport;
         _selectionAnalysee =
-            (coursId: coursId, annee: annee, fichier: fichier.nom);
+            (cle: classe.cle, annee: annee, fichier: fichier.nom);
         _traitement = false;
-        _message = 'Analyse terminée — aucune note n\'a été enregistrée. '
+        _message = 'Analyse terminée — aucune cote n\'a été enregistrée. '
             'Vérifiez le rapport avant de confirmer.';
         _messageSucces = true;
       });
@@ -293,17 +291,17 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
   }
 
   Future<void> _importer() async {
-    final coursId = _coursId;
+    final classe = _classes[_cle];
     final fichier = _fichier;
     final annee = _annee;
     // Cette route ÉCRIT les lignes valides, même en cas d'échec partiel : sans
     // année connue, elle les rattacherait à un exercice arbitraire.
-    if (coursId == null || fichier == null || annee == null) return;
+    if (classe == null || fichier == null || annee == null) return;
 
     setState(() => _traitement = true);
     try {
       final resultat = await _service.importerNotes(
-        coursId: coursId,
+        classe: classe,
         annee: annee,
         cheminFichier: fichier.chemin,
         nomFichier: fichier.nom,
@@ -313,7 +311,7 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
         _rapport = resultat;
         _selectionAnalysee = null;
         _traitement = false;
-        _message = 'Import terminé : les notes ont été enregistrées.';
+        _message = 'Import terminé : les cotes ont été enregistrées.';
         _messageSucces = true;
         _fichier = null;
       });
@@ -369,7 +367,7 @@ class _CarteRapport extends StatelessWidget {
         children: [
           EnteteSection(
             titre: simulation
-                ? 'Rapport d\'analyse (aucune note enregistrée)'
+                ? 'Rapport d\'analyse (aucune cote enregistrée)'
                 : 'Résultat de l\'import',
             icone: simulation ? Icons.search_rounded : Icons.task_alt_rounded,
           ),
@@ -444,7 +442,7 @@ class _CarteRapport extends StatelessWidget {
                               ? '$erreurs ligne(s) seront ignorées. Les $valides '
                                   'lignes valides seront enregistrées en statut '
                                   '« soumise ».'
-                              : 'Les $valides notes seront enregistrées en '
+                              : 'Les $valides cotes seront enregistrées en '
                                   'statut « soumise ».',
                           style: TextStyle(
                             fontSize: 13,
@@ -470,13 +468,13 @@ class _CarteRapport extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               simulation
-                  ? 'Notes qui seront enregistrées'
-                  : 'Détail des notes importées',
+                  ? 'Cotes qui seront enregistrées'
+                  : 'Détail des cotes importées',
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             TableauDefilant(
-              entetes: const ['Matricule', 'Étudiant', 'Note', 'Mention'],
+              entetes: const ['Matricule', 'Étudiant', 'Cote', 'Mention'],
               largeurMin: 480,
               lignes: [
                 for (final r in resultats.take(20))
@@ -515,8 +513,8 @@ class ExportNotesScreen extends StatefulWidget {
 }
 
 class _ExportNotesScreenState extends State<ExportNotesScreen> {
-  Map<String, String> _cours = const {};
-  String? _coursId;
+  Map<String, ClasseCours> _classes = const {};
+  String? _cle;
   /// Référentiel de l'établissement, jamais l'horloge : le libellé part
   /// tel quel dans l'URL, et un exercice que personne n'a ouvert accepte
   /// ou refuse sans rien expliquer.
@@ -549,15 +547,11 @@ class _ExportNotesScreenState extends State<ExportNotesScreen> {
     setState(() => _annee ??= referentiel.anneeParDefaut);
 
     try {
-      final cours = await pedagogie.mesCours(professeurId);
+      final classes = await pedagogie.mesClasses(professeurId);
       if (!mounted) return;
       setState(() {
-        _cours = {
-          for (final c in cours)
-            c.id: [c.texte('code'), c.texte('titre')]
-                .where((v) => v.isNotEmpty)
-                .join(' – '),
-        };
+        _classes = classes;
+        if (!classes.containsKey(_cle)) _cle = null;
         _chargement = false;
       });
     } on ApiException catch (e) {
@@ -572,13 +566,13 @@ class _ExportNotesScreenState extends State<ExportNotesScreen> {
   @override
   Widget build(BuildContext context) {
     return PagePortail(
-      titre: 'Exporter les notes',
-      sousTitre: 'Classeur Excel par cours et année',
+      titre: 'Exporter les cotes',
+      sousTitre: 'Classeur Excel par classe, cours et année',
       onRafraichir: _charger,
       corps: EtatRequete(
         chargement: _chargement,
         erreur: _erreur,
-        vide: _cours.isEmpty,
+        vide: _classes.isEmpty,
         onReessayer: _charger,
         iconeVide: Icons.menu_book_rounded,
         messageVide: 'Aucun cours ne vous est attribué.',
@@ -593,9 +587,10 @@ class _ExportNotesScreenState extends State<ExportNotesScreen> {
                 onFermer: () => setState(() => _message = null),
               ),
             SelecteurCours(
-              valeur: _coursId,
-              cours: _cours,
-              onChange: (v) => setState(() => _coursId = v),
+              libelle: 'Classe et cours',
+              valeur: _cle,
+              cours: _classes.map((cle, c) => MapEntry(cle, c.libelle)),
+              onChange: (v) => setState(() => _cle = v),
             ),
             const SizedBox(height: 12),
             Builder(builder: (context) {
@@ -611,7 +606,7 @@ class _ExportNotesScreenState extends State<ExportNotesScreen> {
             const SizedBox(height: 20),
             ElevatedButton.icon(
               onPressed:
-                  _export || _coursId == null || _annee == null ? null : _exporter,
+                  _export || _cle == null || _annee == null ? null : _exporter,
               icon: const Icon(Icons.download_rounded, size: 18),
               label: Text(_export ? 'Export en cours…' : 'Exporter en Excel'),
             ),
@@ -622,17 +617,18 @@ class _ExportNotesScreenState extends State<ExportNotesScreen> {
   }
 
   Future<void> _exporter() async {
-    final coursId = _coursId;
+    final classe = _classes[_cle];
     final annee = _annee;
-    if (coursId == null || annee == null) return;
+    if (classe == null || annee == null) return;
 
     setState(() => _export = true);
     try {
       final octets = await context
           .read<ProfesseurPedagogieService>()
-          .exporterNotes(coursId, annee);
-      final code = _cours[coursId]?.split(' – ').first ?? coursId;
-      await Fichiers.enregistrerEtOuvrir(octets, 'notes_${code}_$annee.xlsx');
+          .exporterNotes(classe, annee);
+      final nom = '${classe.cours.texte('code', defaut: classe.coursId)}_${classe.nom}'
+          .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '_');
+      await Fichiers.enregistrerEtOuvrir(octets, 'cotes_${nom}_$annee.xlsx');
       if (!mounted) return;
       setState(() {
         _export = false;

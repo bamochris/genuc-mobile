@@ -347,8 +347,8 @@ void main() {
       expect(find.text('Tableau de bord'), findsWidgets);
 
       await ouvrirTiroir(tester);
-      expect(find.text('Encadrement'), findsOneWidget);
-      expect(find.text('Délibération'), findsOneWidget);
+      expect(find.text('Direction des travaux'), findsOneWidget);
+      expect(find.text('Suivi de mes cotes'), findsOneWidget);
       expect(find.text('Rapports'), findsOneWidget);
     });
 
@@ -357,7 +357,7 @@ void main() {
       await monterPortail(tester, 'PROFESSEUR');
       await ouvrirTiroir(tester);
 
-      await taperEtAttendre(tester, find.text('Encadrement'));
+      await taperEtAttendre(tester, find.text('Direction des travaux'));
       // « Sujets de fin de cycle », et non « Sujets TFC » : la terminologie a
       // été alignée sur l'ESU — le TFC est le travail de fin de PREMIER cycle,
       // et l'écran sert aussi les mémoires de licence et de master. Le test
@@ -369,7 +369,7 @@ void main() {
       // Le libellé se retrouve en titre d'écran ET sur la pastille active du
       // module : on vérifie sa présence, pas son unicité.
       expect(find.text('Sujets de fin de cycle'), findsWidgets);
-      expect(find.text('Suivi TFC'), findsOneWidget); // pastille du module
+      expect(find.text('Avancement des travaux'), findsOneWidget); // pastille du module
     });
   });
 }

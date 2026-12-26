@@ -8,21 +8,57 @@ import '../../../providers/auth_provider.dart';
 import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
 import '../../commun/ecran_ressource.dart';
+import 'cotes_evaluation_screen.dart';
 
-/// Charge les cours de l'enseignant sous forme d'options « id → CODE – titre »
-/// pour les listes déroulantes des formulaires.
-Future<Map<String, String>> optionsCours(
+/// Mes classes, « clé → classe : cours », pour les listes des formulaires.
+Future<Map<String, String>> _optionsClasses(
+  ProfesseurPedagogieService service,
+  String professeurId,
+) async =>
+    (await service.mesClasses(professeurId))
+        .map((cle, c) => MapEntry(cle, c.libelle));
+
+/// La pondération vaut pour le cours entier : toutes ses classes sont nommées.
+Future<Map<String, String>> _optionsCours(
   ProfesseurPedagogieService service,
   String professeurId,
 ) async {
-  final cours = await service.mesCours(professeurId);
+  final options = <String, String>{};
+  for (final c in (await service.mesClasses(professeurId)).values) {
+    final avant = options[c.coursId];
+    options[c.coursId] = avant == null ? c.libelle : '${c.nom}, $avant';
+  }
+  return options;
+}
+
+/// Corps d'une création : la clé choisie désigne un cours ET sa classe.
+Map<String, dynamic> corpsEvaluation(
+  Map<String, dynamic> valeurs,
+  String professeurId,
+) {
+  final [coursId, vacationId] = '${valeurs['coursId']}'.split('-');
   return {
-    for (final c in cours)
-      c.id: [c.texte('code'), c.texte('titre')]
-          .where((v) => v.isNotEmpty)
-          .join(' – '),
+    ...valeurs,
+    'coursId': coursId,
+    if (vacationId.isNotEmpty) 'vacationId': vacationId,
+    'professeurId': professeurId,
   };
 }
+
+String _sousTitre(Fiche f) => [
+      f.texte('classe'),
+      f.texte('coursCode', alias: const ['coursTitre']),
+    ].where((v) => v.isNotEmpty).join(' : ');
+
+final ActionFiche _encoderCotes = ActionFiche(
+  libelle: 'Encoder les cotes',
+  icone: Icons.edit_note_rounded,
+  executer: (contexte, fiche) => Navigator.of(contexte).push(
+    MaterialPageRoute<void>(
+      builder: (_) => CotesEvaluationScreen(evaluation: fiche),
+    ),
+  ),
+);
 
 /// Statut d'une évaluation, avec les mêmes libellés que les badges du web.
 (String, Color)? statutEvaluation(String code) => switch (code) {
@@ -47,13 +83,14 @@ class InterrogationsScreen extends StatelessWidget {
       libelleCreation: 'Nouvelle interrogation',
       messageVide: 'Aucune interrogation planifiée.',
       charger: () => service.interrogations(professeurId),
+      actions: [_encoderCotes],
       optionsDynamiques: {
-        'coursId': () => optionsCours(service, professeurId),
+        'coursId': () => _optionsClasses(service, professeurId),
       },
       description: DescriptionFiche(
         icone: Icons.edit_note_rounded,
         titre: (f) => f.texte('titre', defaut: 'Interrogation'),
-        sousTitre: (f) => f.texteOuNul('coursCode', alias: const ['coursTitre']),
+        sousTitre: _sousTitre,
         statut: (f) => statutEvaluation(f.texte('statut')),
         details: (f) => [
           LigneDetail(libelle: 'Date', valeur: f.texte('date')),
@@ -65,7 +102,7 @@ class InterrogationsScreen extends StatelessWidget {
       champsCreation: const [
         ChampFormulaire(
           cle: 'coursId',
-          libelle: 'Cours',
+          libelle: 'Classe et cours',
           type: TypeChamp.liste,
           obligatoire: true,
         ),
@@ -101,10 +138,8 @@ class InterrogationsScreen extends StatelessWidget {
           maximum: 30,
         ),
       ],
-      onCreer: (valeurs) => service.creerInterrogation({
-        ...valeurs,
-        'professeurId': professeurId,
-      }),
+      onCreer: (valeurs) =>
+          service.creerInterrogation(corpsEvaluation(valeurs, professeurId)),
     );
   }
 }
@@ -123,13 +158,14 @@ class TravauxPratiquesScreen extends StatelessWidget {
       libelleCreation: 'Nouveau TP / TD',
       messageVide: 'Aucun TP ou TD planifié.',
       charger: () => service.travauxPratiques(professeurId),
+      actions: [_encoderCotes],
       optionsDynamiques: {
-        'coursId': () => optionsCours(service, professeurId),
+        'coursId': () => _optionsClasses(service, professeurId),
       },
       description: DescriptionFiche(
         icone: Icons.science_rounded,
         titre: (f) => f.texte('titre', defaut: 'TP / TD'),
-        sousTitre: (f) => f.texteOuNul('coursCode', alias: const ['coursTitre']),
+        sousTitre: _sousTitre,
         statut: (f) => statutEvaluation(f.texte('statut')),
         details: (f) => [
           LigneDetail(libelle: 'Date', valeur: f.texte('date')),
@@ -140,7 +176,7 @@ class TravauxPratiquesScreen extends StatelessWidget {
       champsCreation: const [
         ChampFormulaire(
           cle: 'coursId',
-          libelle: 'Cours',
+          libelle: 'Classe et cours',
           type: TypeChamp.liste,
           obligatoire: true,
         ),
@@ -167,10 +203,8 @@ class TravauxPratiquesScreen extends StatelessWidget {
           minimum: 1,
         ),
       ],
-      onCreer: (valeurs) => service.creerTravailPratique({
-        ...valeurs,
-        'professeurId': professeurId,
-      }),
+      onCreer: (valeurs) =>
+          service.creerTravailPratique(corpsEvaluation(valeurs, professeurId)),
     );
   }
 }
@@ -184,18 +218,18 @@ class ExamensScreen extends StatelessWidget {
     final professeurId = context.read<AuthProvider>().user?.id ?? '';
 
     return EcranRessource(
-      titre: 'Examens',
+      titre: 'Examens programmés',
       sousTitre: 'Sessions, rattrapages et examens de diplôme',
       libelleCreation: 'Nouvel examen',
       messageVide: 'Aucun examen planifié.',
       charger: () => service.examens(professeurId),
       optionsDynamiques: {
-        'coursId': () => optionsCours(service, professeurId),
+        'coursId': () => _optionsClasses(service, professeurId),
       },
       description: DescriptionFiche(
         icone: Icons.assignment_rounded,
         titre: (f) => f.texte('titre', defaut: 'Examen'),
-        sousTitre: (f) => f.texteOuNul('coursCode', alias: const ['coursTitre']),
+        sousTitre: _sousTitre,
         statut: (f) => statutEvaluation(f.texte('statut')),
         details: (f) => [
           LigneDetail(libelle: 'Date', valeur: f.texte('date')),
@@ -207,7 +241,7 @@ class ExamensScreen extends StatelessWidget {
       champsCreation: const [
         ChampFormulaire(
           cle: 'coursId',
-          libelle: 'Cours',
+          libelle: 'Classe et cours',
           type: TypeChamp.liste,
           obligatoire: true,
         ),
@@ -247,10 +281,8 @@ class ExamensScreen extends StatelessWidget {
           },
         ),
       ],
-      onCreer: (valeurs) => service.creerExamen({
-        ...valeurs,
-        'professeurId': professeurId,
-      }),
+      onCreer: (valeurs) =>
+          service.creerExamen(corpsEvaluation(valeurs, professeurId)),
     );
   }
 
@@ -289,13 +321,13 @@ class BaremesScreen extends StatelessWidget {
     final professeurId = context.read<AuthProvider>().user?.id ?? '';
 
     return EcranRessource(
-      titre: 'Barèmes de notation',
+      titre: 'Pondération des cotes',
       sousTitre: 'Pondérations appliquées à vos évaluations',
       libelleCreation: 'Nouveau barème',
       messageVide: 'Aucun barème personnalisé.',
       charger: () => service.baremes(professeurId),
       optionsDynamiques: {
-        'coursId': () => optionsCours(service, professeurId),
+        'coursId': () => _optionsCours(service, professeurId),
       },
       entete: (context) => const _CarteBaremeLmd(),
       description: DescriptionFiche(
@@ -384,7 +416,7 @@ class BaremesScreen extends StatelessWidget {
     // Lu AVANT l'attente : après un `await`, le contexte peut avoir été démonté
     // et `context.read` lèverait.
     final professeurId = context.read<AuthProvider>().user?.id ?? '';
-    final coursDisponibles = await optionsCours(service, professeurId);
+    final coursDisponibles = await _optionsCours(service, professeurId);
     if (!context.mounted) return;
 
     final valeurs = await DialogueFormulaire.ouvrir(

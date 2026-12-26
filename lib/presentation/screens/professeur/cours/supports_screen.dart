@@ -99,7 +99,7 @@ class _SupportsCoursScreenState extends State<SupportsCoursScreen> {
   @override
   Widget build(BuildContext context) {
     return PagePortail(
-      titre: 'Supports de cours',
+      titre: 'Syllabus',
       sousTitre: 'Documents mis à disposition des étudiants',
       onRafraichir: _charger,
       floatingActionButton: _coursId == null

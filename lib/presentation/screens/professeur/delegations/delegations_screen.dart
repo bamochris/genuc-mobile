@@ -175,7 +175,7 @@ class _DelegationsScreenState extends State<DelegationsScreen> {
   @override
   Widget build(BuildContext context) {
     return PagePortail(
-      titre: 'Délégation de mes cours',
+      titre: 'Suppléance',
       sousTitre: 'Confier ses cours sans prêter son compte',
       onRafraichir: _charger,
       floatingActionButton: FloatingActionButton.extended(

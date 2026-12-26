@@ -5,6 +5,7 @@ import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../data/models/professeur/classe_cours.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/annees_academiques_provider.dart';
@@ -31,8 +32,8 @@ class RapportProfesseurScreen extends StatefulWidget {
 }
 
 class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
-  Map<String, String> _cours = const {};
-  String? _coursId;
+  Map<String, ClasseCours> _classes = const {};
+  String? _cle;
   /// Référentiel de l'établissement, jamais l'horloge de l'appareil : les
   /// rapports filtrent sur l'ÉGALITÉ du libellé d'année, et un libellé
   /// inventé rend des totaux à zéro sans la moindre erreur.
@@ -66,20 +67,16 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
     setState(() => _annee ??= referentiel.anneeParDefaut);
 
     try {
-      final cours = await service.mesCours(professeurId);
+      final classes = await service.mesClasses(professeurId);
       // Le rapport de présences ne dépend pas d'un cours : il lit
       // l'historique complet de l'enseignant.
       final seances = widget.type == TypeRapport.presences
-          ? await service
-              .historiquePresences(professeurId)
-              .catchError((_) => <Fiche>[])
+          ? await service.seancesTenues(professeurId)
           : <Fiche>[];
       if (!mounted) return;
       setState(() {
-        _cours = {
-          for (final c in cours)
-            c.id: c.texte('titre', alias: const ['nom'], defaut: '—'),
-        };
+        _classes = classes;
+        if (!classes.containsKey(_cle)) _cle = null;
         _seances = seances;
         _chargement = false;
       });
@@ -99,9 +96,9 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
   }
 
   Future<void> _chargerNotes() async {
-    final coursId = _coursId;
+    final classe = _classes[_cle];
     final annee = _annee;
-    if (coursId == null) return;
+    if (classe == null) return;
     if (annee == null) {
       setState(() {
         _notes = const [];
@@ -115,16 +112,17 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
     try {
       final notes = await context
           .read<ProfesseurPedagogieService>()
-          .notesDuCours(coursId, annee);
+          .notesDeLaClasse(classe, annee);
       if (!mounted) return;
       setState(() {
         _notes = notes;
         _chargementDetail = false;
       });
-    } catch (e) {
+    } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _notes = const [];
+        _erreur = e.message;
         _chargementDetail = false;
       });
     }
@@ -133,7 +131,7 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
   String get _titre => switch (widget.type) {
         TypeRapport.reussite => 'Rapport de réussite',
         TypeRapport.presences => 'Rapport de présences',
-        TypeRapport.notes => 'Rapport de notes',
+        TypeRapport.notes => 'Résultats du cours',
       };
 
   @override
@@ -141,8 +139,8 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
     return PagePortail(
       titre: _titre,
       sousTitre: widget.type == TypeRapport.presences
-          ? 'Assiduité par cours'
-          : '${_annee ?? 'aucune année ouverte'} · ${_cours[_coursId] ?? 'aucun cours choisi'}',
+          ? 'Assiduité par classe et par cours'
+          : '${_annee ?? 'aucune année ouverte'} · ${_classes[_cle]?.libelle ?? 'aucune classe choisie'}',
       onRafraichir: _charger,
       corps: EtatRequete(
         chargement: _chargement,
@@ -158,10 +156,11 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
                 child: Column(
                   children: [
                     SelecteurCours(
-                      valeur: _coursId,
-                      cours: _cours,
+                      libelle: 'Classe et cours',
+                      valeur: _cle,
+                      cours: _classes.map((cle, c) => MapEntry(cle, c.libelle)),
                       onChange: (v) {
-                        setState(() => _coursId = v);
+                        setState(() => _cle = v);
                         _chargerNotes();
                       },
                     ),
@@ -210,7 +209,7 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
       );
 
   List<Widget> _rapportReussite() {
-    if (_coursId == null) return [_invite()];
+    if (_cle == null) return [_invite()];
 
     final notes = _notes.map(_noteDe).whereType<double>().toList();
     if (notes.isEmpty) return [_aucuneDonnee()];
@@ -232,7 +231,7 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
           TuileKpi(
             icone: Icons.groups_rounded,
             valeur: '${notes.length}',
-            libelle: 'Étudiants notés',
+            libelle: 'Étudiants cotés',
             couleur: AppTheme.statutBleu,
           ),
           TuileKpi(
@@ -295,12 +294,12 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
   }
 
   List<Widget> _rapportNotes() {
-    if (_coursId == null) return [_invite()];
+    if (_cle == null) return [_invite()];
     if (_notes.isEmpty) return [_aucuneDonnee()];
 
     return [
       TableauDefilant(
-        entetes: const ['Étudiant', 'Matricule', 'Note', 'Mention'],
+        entetes: const ['Étudiant', 'Matricule', 'Cote', 'Mention'],
         largeurMin: 520,
         lignes: [
           for (final note in _notes)
@@ -350,7 +349,7 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
 
     return [
       const EnteteSection(
-        titre: 'Assiduité par cours',
+        titre: 'Assiduité par classe et par cours',
         icone: Icons.fact_check_rounded,
       ),
       for (final entree in parCours.entries) ...[
@@ -370,7 +369,7 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
   Widget _invite() => Padding(
         padding: const EdgeInsets.symmetric(vertical: 40),
         child: Text(
-          'Choisissez un cours pour générer le rapport.',
+          'Choisissez une classe et un cours pour générer le rapport.',
           textAlign: TextAlign.center,
           style: TextStyle(color: AppTheme.textMutedOf(context)),
         ),

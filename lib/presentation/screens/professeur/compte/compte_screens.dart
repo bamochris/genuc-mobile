@@ -86,7 +86,7 @@ class MesContratsScreen extends StatelessWidget {
     final service = context.read<ProfesseurPedagogieService>();
 
     return EcranRessource(
-      titre: 'Mes contrats',
+      titre: 'Mes engagements',
       sousTitre: 'Engagements avec l\'établissement',
       messageVide: 'Aucun contrat enregistré.',
       charger: service.mesContrats,

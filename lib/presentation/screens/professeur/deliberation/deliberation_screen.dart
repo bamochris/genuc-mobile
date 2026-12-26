@@ -5,12 +5,14 @@ import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../data/models/professeur/classe_cours.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/annees_academiques_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
+import '../notes/historique_notes_screen.dart';
 
 /// Vue de délibération de l'enseignant : les notes d'un cours, décomposées,
 /// avec la mention retenue.
@@ -29,15 +31,14 @@ class DeliberationProfesseurScreen extends StatefulWidget {
 
 class _DeliberationProfesseurScreenState
     extends State<DeliberationProfesseurScreen> {
-  Map<String, String> _cours = const {};
-  String? _coursId;
+  Map<String, ClasseCours> _classes = const {};
+  String? _cle;
   /// Lue dans le référentiel de l'établissement, jamais déduite de
   /// l'horloge : `/api/notes/cours/{coursId}/{annee}` filtre sur l'ÉGALITÉ
   /// du libellé, et une année inventée rend « aucune note » sans rien dire.
   String? _annee;
 
   List<Fiche> _notes = const [];
-  Fiche _stats = const Fiche({});
   bool _chargement = true;
   bool _chargementNotes = false;
   String? _erreur;
@@ -63,15 +64,13 @@ class _DeliberationProfesseurScreenState
     setState(() => _annee ??= referentiel.anneeParDefaut);
 
     try {
-      final cours = await context
+      final classes = await context
           .read<ProfesseurPedagogieService>()
-          .mesCours(professeurId);
+          .mesClasses(professeurId);
       if (!mounted) return;
       setState(() {
-        _cours = {
-          for (final c in cours)
-            c.id: c.texte('titre', alias: const ['nom'], defaut: '—'),
-        };
+        _classes = classes;
+        if (!classes.containsKey(_cle)) _cle = null;
         _chargement = false;
       });
     } on ApiException catch (e) {
@@ -84,13 +83,12 @@ class _DeliberationProfesseurScreenState
   }
 
   Future<void> _chargerNotes() async {
-    final coursId = _coursId;
+    final classe = _classes[_cle];
     final annee = _annee;
-    if (coursId == null) return;
+    if (classe == null) return;
     if (annee == null) {
       setState(() {
         _notes = const [];
-        _stats = const Fiche({});
         _erreur = 'Aucune année académique n\'est ouverte pour votre '
             'établissement.';
       });
@@ -99,24 +97,17 @@ class _DeliberationProfesseurScreenState
 
     setState(() => _chargementNotes = true);
     final service = context.read<ProfesseurPedagogieService>();
-    // Les statistiques sont accessoires : leur absence ne doit pas priver
-    // l'enseignant du tableau des notes, qui est l'objet de l'écran.
     try {
-      final notes = await service.notesDuCours(coursId, annee);
-      final stats = await service
-          .statistiquesNotes(coursId, annee)
-          .catchError((_) => const Fiche({}));
+      final notes = await service.notesDeLaClasse(classe, annee);
       if (!mounted) return;
       setState(() {
         _notes = notes;
-        _stats = stats;
         _chargementNotes = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _notes = const [];
-        _stats = const Fiche({});
         _chargementNotes = false;
         _erreur = e is ApiException ? e.message : e.toString();
       });
@@ -139,8 +130,8 @@ class _DeliberationProfesseurScreenState
     final admis = valeurs.where((v) => v >= 10).length;
 
     return PagePortail(
-      titre: 'Délibération',
-      sousTitre: '${_annee ?? 'aucune année ouverte'} · ${_cours[_coursId] ?? 'aucun cours choisi'}',
+      titre: 'Suivi de mes cotes',
+      sousTitre: '${_annee ?? 'aucune année ouverte'} · ${_classes[_cle]?.libelle ?? 'aucune classe choisie'}',
       onRafraichir: _charger,
       corps: EtatRequete(
         chargement: _chargement,
@@ -155,10 +146,11 @@ class _DeliberationProfesseurScreenState
               child: Column(
                 children: [
                   SelecteurCours(
-                    valeur: _coursId,
-                    cours: _cours,
+                    libelle: 'Classe et cours',
+                    valeur: _cle,
+                    cours: _classes.map((cle, c) => MapEntry(cle, c.libelle)),
                     onChange: (v) {
-                      setState(() => _coursId = v);
+                      setState(() => _cle = v);
                       _chargerNotes();
                     },
                   ),
@@ -186,11 +178,11 @@ class _DeliberationProfesseurScreenState
                 padding: EdgeInsets.symmetric(vertical: 40),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (_coursId == null)
+            else if (_cle == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 40),
                 child: Text(
-                  'Choisissez un cours pour ouvrir sa délibération.',
+                  'Choisissez une classe et un cours pour suivre ses cotes.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textMutedOf(context)),
                 ),
@@ -199,7 +191,7 @@ class _DeliberationProfesseurScreenState
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 40),
                 child: Text(
-                  'Aucune note enregistrée pour ce cours et cette année.',
+                  'Aucune cote enregistrée pour cette classe et cette année.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textMutedOf(context)),
                 ),
@@ -215,19 +207,17 @@ class _DeliberationProfesseurScreenState
                   ),
                   TuileKpi(
                     icone: Icons.functions_rounded,
-                    valeur: _stats.decimalOuNul('moyenne') != null
-                        ? _stats.decimal('moyenne').toStringAsFixed(2)
-                        : (valeurs.isEmpty
-                            ? '—'
-                            : (valeurs.reduce((a, b) => a + b) / valeurs.length)
-                                .toStringAsFixed(2)),
+                    valeur: valeurs.isEmpty
+                        ? '—'
+                        : (valeurs.reduce((a, b) => a + b) / valeurs.length)
+                            .toStringAsFixed(2),
                     libelle: 'Moyenne',
                     couleur: AppTheme.statutViolet,
                   ),
                   TuileKpi(
                     icone: Icons.check_circle_rounded,
                     valeur: '$admis',
-                    libelle: 'Admis',
+                    libelle: 'Réussites',
                     detail: valeurs.isEmpty
                         ? null
                         : '${(admis * 100 / valeurs.length).round()} %',
@@ -236,7 +226,7 @@ class _DeliberationProfesseurScreenState
                   TuileKpi(
                     icone: Icons.cancel_rounded,
                     valeur: '${valeurs.length - admis}',
-                    libelle: 'Ajournés',
+                    libelle: 'Échecs',
                     couleur: AppTheme.statutRouge,
                   ),
                 ],
@@ -245,19 +235,12 @@ class _DeliberationProfesseurScreenState
               BarreFiltres(
                 filtres: [
                   FiltreDeroulant<String>(
-                    libelle: 'Statut de la note',
+                    libelle: 'État de la cote',
                     valeur: _filtreStatut.isEmpty ? null : _filtreStatut,
-                    options: const [
-                      DropdownMenuItem(value: '', child: Text('Tous')),
-                      DropdownMenuItem(
-                        value: 'BROUILLON',
-                        child: Text('Brouillon'),
-                      ),
-                      DropdownMenuItem(value: 'SOUMISE', child: Text('Soumise')),
-                      DropdownMenuItem(
-                        value: 'VALIDEE',
-                        child: Text('Validée'),
-                      ),
+                    options: [
+                      const DropdownMenuItem(value: '', child: Text('Tous')),
+                      for (final s in statutsCotes.entries)
+                        DropdownMenuItem(value: s.key, child: Text(s.value.$1)),
                     ],
                     onChange: (v) => setState(() => _filtreStatut = v ?? ''),
                   ),

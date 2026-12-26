@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
+import '../../../providers/annees_academiques_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
@@ -31,7 +33,7 @@ class SujetsTfcScreen extends StatelessWidget {
 
     return EcranRessource(
       titre: 'Sujets de fin de cycle',
-      sousTitre: 'Sujets que je propose aux étudiants',
+      sousTitre: 'Examinés par le département avant attribution',
       libelleCreation: 'Proposer un sujet',
       messageVide: 'Aucun sujet proposé.',
       charger: () => service.sujetsTfc(professeurId),
@@ -42,26 +44,11 @@ class SujetsTfcScreen extends StatelessWidget {
         statut: (f) => _statutSujet(f),
         details: (f) => [
           LigneDetail(libelle: 'Domaine', valeur: f.texte('domaine')),
-          LigneDetail(
-            libelle: 'Places',
-            valeur: '${f.entier('placesDisponibles', alias: const ['places'])}',
-          ),
-          if (f.texte('etudiantNom').isNotEmpty)
-            LigneDetail(libelle: 'Attribué à', valeur: f.texte('etudiantNom')),
+          LigneDetail(libelle: 'Année d\'études', valeur: f.texte('niveau')),
+          if (f.texte('motifRefus').isNotEmpty)
+            LigneDetail(libelle: 'Motif du refus', valeur: f.texte('motifRefus')),
         ],
       ),
-      actions: [
-        ActionFiche(
-          libelle: 'Valider',
-          icone: Icons.check_circle_rounded,
-          couleur: AppTheme.statutVert,
-          // Un sujet déjà validé ne se revalide pas : le serveur rejette
-          // l'appel, et le bouton laisserait croire à une action possible.
-          visiblePour: (f) => !f.booleen('valide') &&
-              f.texte('statut').toUpperCase() != 'VALIDE',
-          executer: (contexte, fiche) => service.validerSujet(fiche.id),
-        ),
-      ],
       champsCreation: const [
         ChampFormulaire(cle: 'titre', libelle: 'Titre du sujet', obligatoire: true),
         ChampFormulaire(
@@ -72,17 +59,16 @@ class SujetsTfcScreen extends StatelessWidget {
         ),
         ChampFormulaire(cle: 'domaine', libelle: 'Domaine'),
         ChampFormulaire(
-          cle: 'placesDisponibles',
-          libelle: 'Places disponibles',
-          type: TypeChamp.nombre,
-          valeurInitiale: 1,
-          minimum: 1,
-          maximum: 10,
-        ),
-        ChampFormulaire(
-          cle: 'prerequis',
-          libelle: 'Prérequis',
-          type: TypeChamp.multiligne,
+          cle: 'niveau',
+          libelle: 'Année d\'études',
+          type: TypeChamp.liste,
+          valeurInitiale: 'L3',
+          options: {
+            'G3': 'G3, graduat (ancien système)',
+            'L2': 'L2, licence (ancien système)',
+            'L3': 'L3, licence (LMD)',
+            'M2': 'M2, master (LMD)',
+          },
         ),
       ],
       onCreer: (valeurs) => service.proposerSujet({
@@ -92,18 +78,16 @@ class SujetsTfcScreen extends StatelessWidget {
     );
   }
 
-  static (String, Color)? _statutSujet(Fiche f) {
-    final statut = f.texte('statut').toUpperCase();
-    if (f.booleen('valide') || statut == 'VALIDE') {
-      return ('Validé', AppTheme.statutVert);
-    }
-    return switch (statut) {
-      'ATTRIBUE' => ('Attribué', AppTheme.statutBleu),
-      'DISPONIBLE' => ('Disponible', AppTheme.statutOrange),
-      '' => ('En attente', AppTheme.statutOrange),
-      _ => (statut.replaceAll('_', ' '), AppTheme.statutNavy),
-    };
-  }
+  /// Le département statue sur le sujet ; le professeur ne le valide pas.
+  static (String, Color)? _statutSujet(Fiche f) =>
+      switch (f.texte('statut')) {
+        'PROPOSE' => ('En examen au département', AppTheme.statutOrange),
+        'VALIDE' => ('Validé', AppTheme.statutVert),
+        'REFUSE' => ('Refusé', AppTheme.statutRouge),
+        'ATTRIBUE' => ('Attribué', AppTheme.statutBleu),
+        '' => null,
+        final autre => (autre.replaceAll('_', ' '), AppTheme.statutNavy),
+      };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -119,9 +103,50 @@ class EncadrementsScreen extends StatelessWidget {
     final professeurId = context.read<AuthProvider>().user?.id ?? '';
 
     return EcranRessource(
-      titre: 'Mes encadrements',
-      sousTitre: 'Étudiants dont j\'encadre le travail',
+      titre: 'Travaux dirigés',
+      sousTitre: 'Étudiants dont je dirige le travail',
       messageVide: 'Aucun encadrement en cours.',
+      libelleCreation: 'Attribuer un sujet',
+      optionsDynamiques: {
+        'etudiantId': () async => {
+              for (final e in await service.etudiantsAEncadrer(professeurId))
+                e.id: '${e.texte('matricule')} - ${e.texte('prenom')} '
+                    '${e.texte('nom')}',
+            },
+        'sujetId': () async => {
+              for (final s in await service.sujetsTfc(professeurId))
+                if (s.texte('statut') == 'VALIDE') s.id: s.texte('titre'),
+            },
+      },
+      champsCreation: const [
+        ChampFormulaire(
+          cle: 'etudiantId',
+          libelle: 'Étudiant',
+          type: TypeChamp.liste,
+          obligatoire: true,
+        ),
+        ChampFormulaire(
+          cle: 'sujetId',
+          libelle: 'Sujet validé par le département',
+          type: TypeChamp.liste,
+          obligatoire: true,
+        ),
+      ],
+      onCreer: (valeurs) async {
+        final auth = context.read<AuthProvider>();
+        final annees = context.read<AnneesAcademiquesProvider>();
+        await annees.charger(role: auth.user?.role);
+        final annee = annees.anneeParDefaut;
+        if (annee == null) {
+          throw const ApiException('Aucune année académique n\'est ouverte.');
+        }
+        await service.creerEncadrement({
+          ...valeurs,
+          'annee': annee,
+          'professeurId': professeurId,
+          'professeurNom': auth.user?.nomComplet,
+        });
+      },
       charger: () => service.encadrements(professeurId),
       description: DescriptionFiche(
         icone: Icons.supervisor_account_rounded,
@@ -133,37 +158,64 @@ class EncadrementsScreen extends StatelessWidget {
         sousTitre: (f) => f.texteOuNul('sujet', alias: const ['titre']),
         statut: (f) => _statutEncadrement(f.texte('statut')),
         details: (f) => [
-          LigneDetail(libelle: 'Promotion', valeur: f.texte('promotion')),
           LigneDetail(
-            libelle: 'Demandé le',
-            valeur: formatDate(f.texteOuNul('dateDemande', alias: const ['creeLe'])),
+            libelle: 'Type',
+            valeur: f.texte('libelleType', alias: const ['type']),
           ),
+          LigneDetail(libelle: 'Année', valeur: f.texte('annee')),
+          if (f.texte('dateSoutenance').isNotEmpty)
+            LigneDetail(
+              libelle: 'Défense',
+              valeur: [
+                formatDate(f.texteOuNul('dateSoutenance')),
+                if (f.texte('coteSoutenance').isNotEmpty)
+                  '${f.texte('coteSoutenance')}/20',
+              ].join(', '),
+            ),
         ],
       ),
       actions: [
         ActionFiche(
-          libelle: 'Accepter',
-          icone: Icons.check_rounded,
+          libelle: 'Défense',
+          icone: Icons.task_alt_rounded,
           couleur: AppTheme.statutVert,
-          visiblePour: (f) => f.texte('statut').toUpperCase() == 'EN_ATTENTE',
-          executer: (contexte, fiche) =>
-              service.changerStatutEncadrement(fiche.id, 'ACCEPTE'),
+          visiblePour: (f) => f.texte('statut') == 'EN_COURS',
+          executer: (contexte, fiche) async {
+            final defense = await DialogueFormulaire.ouvrir(
+              contexte,
+              titre: 'Défense de ${fiche.texte('etudiant')}',
+              champs: const [
+                ChampFormulaire(
+                  cle: 'dateDefense',
+                  libelle: 'Date de la défense',
+                  type: TypeChamp.date,
+                  obligatoire: true,
+                ),
+                ChampFormulaire(
+                  cle: 'cote',
+                  libelle: 'Cote du jury /20',
+                  type: TypeChamp.decimal,
+                  obligatoire: true,
+                  minimum: 0,
+                  maximum: 20,
+                ),
+              ],
+            );
+            if (defense == null) return;
+            await service.changerStatutEncadrement(
+              fiche.id,
+              'SOUTENU',
+              defense: defense,
+            );
+          },
         ),
         ActionFiche(
-          libelle: 'Refuser',
+          libelle: 'Rejeter',
           icone: Icons.close_rounded,
           couleur: AppTheme.statutRouge,
-          visiblePour: (f) => f.texte('statut').toUpperCase() == 'EN_ATTENTE',
+          visiblePour: (f) => f.texte('statut') == 'EN_COURS',
           executer: (contexte, fiche) =>
-              service.changerStatutEncadrement(fiche.id, 'REFUSE'),
-        ),
-        ActionFiche(
-          libelle: 'Terminer',
-          icone: Icons.flag_rounded,
-          couleur: AppTheme.statutNavy,
-          visiblePour: (f) => f.texte('statut').toUpperCase() == 'ACCEPTE',
-          executer: (contexte, fiche) =>
-              service.changerStatutEncadrement(fiche.id, 'TERMINE'),
+              service.changerStatutEncadrement(fiche.id, 'REJETE'),
         ),
       ],
     );
@@ -172,9 +224,10 @@ class EncadrementsScreen extends StatelessWidget {
   static (String, Color)? _statutEncadrement(String code) =>
       switch (code.toUpperCase()) {
         'EN_ATTENTE' => ('En attente', AppTheme.statutOrange),
-        'ACCEPTE' => ('Accepté', AppTheme.statutVert),
-        'REFUSE' => ('Refusé', AppTheme.statutRouge),
-        'TERMINE' => ('Terminé', AppTheme.statutNavy),
+        'EN_COURS' => ('En cours', AppTheme.statutBleu),
+        'SOUTENU' => ('Défendu', AppTheme.statutVert),
+        'VALIDE' => ('Validé', AppTheme.statutVert),
+        'REJETE' => ('Rejeté', AppTheme.statutRouge),
         '' => null,
         _ => (code.replaceAll('_', ' '), AppTheme.statutNavy),
       };
@@ -193,7 +246,7 @@ class SuiviTfcScreen extends StatelessWidget {
     final professeurId = context.read<AuthProvider>().user?.id ?? '';
 
     return EcranRessource(
-      titre: 'Suivi des mémoires',
+      titre: 'Avancement des travaux',
       sousTitre: 'Progression et retours',
       messageVide: 'Aucun mémoire suivi.',
       charger: () => service.suiviMemoires(professeurId),

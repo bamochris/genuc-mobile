@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../core/constants/api_endpoints.dart';
+import '../models/professeur/classe_cours.dart';
 import 'appel_api.dart';
 
 /// Toutes les routes pédagogiques du portail enseignant.
@@ -20,6 +21,10 @@ class ProfesseurPedagogieService extends ServiceApi {
         contexte: 'Vos cours n\'ont pas pu être chargés.',
       );
 
+  /// Mes cours, une entrée par classe (clé → classe).
+  Future<Map<String, ClasseCours>> mesClasses(String professeurId) async =>
+      ClasseCours.parCle(await mesCours(professeurId));
+
   Future<Fiche> cours(String coursId) => ficheDe(ApiEndpoints.coursDetail(coursId));
 
   /// Rend un cours visible aux étudiants : BROUILLON → PUBLIE.
@@ -33,8 +38,10 @@ class ProfesseurPedagogieService extends ServiceApi {
         contexte: 'La publication du cours a échoué.',
       );
 
-  Future<List<Fiche>> etudiantsDuCours(String coursId) =>
-      listeDe(ApiEndpoints.coursEtudiants(coursId));
+  Future<List<Fiche>> etudiantsDeLaClasse(ClasseCours classe) => listeDe(
+        ApiEndpoints.coursEtudiants(classe.coursId),
+        parametres: classe.parametres,
+      );
 
   Future<List<Fiche>> supports(String coursId) =>
       listeDe(ApiEndpoints.coursSupports(coursId));
@@ -157,6 +164,12 @@ class ProfesseurPedagogieService extends ServiceApi {
   }
 
   Future<List<Fiche>> mesEtudiants(String professeurId) => listeDe(
+        ApiEndpoints.professeurEtudiants(professeurId),
+        contexte: 'La liste des étudiants n\'a pas pu être chargée.',
+      );
+
+  /// Étudiants à qui je peux encore attribuer un sujet de fin de cycle.
+  Future<List<Fiche>> etudiantsAEncadrer(String professeurId) => listeDe(
         ApiEndpoints.professeurEtudiantsDisponibles(professeurId),
         contexte: 'La liste des étudiants n\'a pas pu être chargée.',
       );
@@ -166,13 +179,29 @@ class ProfesseurPedagogieService extends ServiceApi {
 
   // ─── Notes ─────────────────────────────────────────────────
 
-  Future<List<Fiche>> notesDuCours(String coursId, String annee) => listeDe(
-        ApiEndpoints.notesCours(coursId, Uri.encodeComponent(annee)),
-        contexte: 'Les notes n\'ont pas pu être chargées.',
+  Future<List<Fiche>> notesDeLaClasse(ClasseCours classe, String annee) =>
+      listeDe(
+        ApiEndpoints.notesCours(classe.coursId, Uri.encodeComponent(annee)),
+        parametres: classe.parametres,
+        contexte: 'Les cotes n\'ont pas pu être chargées.',
       );
 
-  Future<Fiche> statistiquesNotes(String coursId, String annee) => ficheDe(
-        ApiEndpoints.notesCoursStats(coursId, Uri.encodeComponent(annee)),
+  Future<Ponderation> ponderation(String coursId, String annee) async =>
+      Ponderation.depuis(await ficheDe(
+        ApiEndpoints.notesPonderation(coursId, Uri.encodeComponent(annee)),
+        contexte: 'La pondération du cours n\'a pas pu être chargée.',
+      ));
+
+  /// Cotes d'examen de seconde session : `[{noteId, noteExamen}]`.
+  Future<Fiche> enregistrerSecondeSession(
+    String coursId,
+    String annee,
+    List<Map<String, dynamic>> lignes,
+  ) =>
+      poster(
+        ApiEndpoints.notesSecondeSession(coursId, Uri.encodeComponent(annee)),
+        corps: lignes,
+        contexte: 'Les cotes n\'ont pas pu être transmises.',
       );
 
   /// Enregistrement en lot d'une session d'encodage.
@@ -186,26 +215,23 @@ class ProfesseurPedagogieService extends ServiceApi {
         corps: notes,
         // Brouillon : rien ne part au chef de département sans `soumettreNotes`.
         parametres: const {'brouillon': true},
-        contexte: 'Les notes n\'ont pas pu être enregistrées.',
+        contexte: 'Les cotes n\'ont pas pu être enregistrées.',
       );
 
-  Future<Fiche> soumettreNotes(String coursId, String annee) => poster(
-        ApiEndpoints.notesSoumettre(coursId, Uri.encodeComponent(annee)),
-        contexte: 'Les notes n\'ont pas pu être soumises.',
-      );
-
-  Future<Fiche> lancerCalcul(String coursId, {String? annee}) => poster(
-        ApiEndpoints.notesCalcul(coursId),
-        parametres: annee != null ? {'annee': annee} : null,
-        contexte: 'Le calcul n\'a pas pu être lancé.',
+  /// Ne soumet que la classe donnée : le Soir ne part pas avec le Jour.
+  Future<Fiche> soumettreNotes(ClasseCours classe, String annee) => poster(
+        ApiEndpoints.notesSoumettre(classe.coursId, Uri.encodeComponent(annee)),
+        parametres: classe.parametres,
+        contexte: 'Les cotes n\'ont pas pu être soumises.',
       );
 
   Future<List<Fiche>> historiqueNotes(String professeurId) =>
       listeDe(ApiEndpoints.professeurNotesHistorique(professeurId));
 
-  Future<List<int>> exporterNotes(String coursId, String annee) => octetsDe(
-        ApiEndpoints.notesExport(coursId, annee),
-        contexte: 'L\'export des notes a échoué.',
+  Future<List<int>> exporterNotes(ClasseCours classe, String annee) => octetsDe(
+        ApiEndpoints.notesExport(classe.coursId, annee),
+        parametres: classe.parametres,
+        contexte: 'L\'export des cotes a échoué.',
       );
 
   Future<List<int>> modeleImportNotes() => octetsDe(
@@ -214,7 +240,7 @@ class ProfesseurPedagogieService extends ServiceApi {
       );
 
   Future<Fiche> importerNotes({
-    required String coursId,
+    required ClasseCours classe,
     required String annee,
     required String cheminFichier,
     required String nomFichier,
@@ -226,7 +252,8 @@ class ProfesseurPedagogieService extends ServiceApi {
     // contrat. `professeurId` n'y figure plus : l'auteur de l'import est lu
     // dans le jeton depuis que la route est bornée au cours.
     final formulaire = FormData.fromMap({
-      'coursId': coursId,
+      'coursId': classe.coursId,
+      ...classe.parametres,
       'anneeAcademique': annee,
       'file': await MultipartFile.fromFile(
         cheminFichier,
@@ -247,7 +274,7 @@ class ProfesseurPedagogieService extends ServiceApi {
   /// quand d'autres échouent, et l'enseignant découvre les erreurs une fois
   /// les notes déjà passées en statut « soumise ».
   Future<Fiche> analyserFichierNotes({
-    required String coursId,
+    required ClasseCours classe,
     required String annee,
     required String cheminFichier,
     required String nomFichier,
@@ -258,7 +285,8 @@ class ProfesseurPedagogieService extends ServiceApi {
     // du pays. Elle est bornée au cours depuis le 03/09/2026, et l'auteur vient
     // du jeton.
     final formulaire = FormData.fromMap({
-      'coursId': coursId,
+      'coursId': classe.coursId,
+      ...classe.parametres,
       'anneeAcademique': annee,
       'file': await MultipartFile.fromFile(cheminFichier, filename: nomFichier),
     });
@@ -274,18 +302,10 @@ class ProfesseurPedagogieService extends ServiceApi {
 
   /// Feuille de présence d'une séance : le serveur rend
   /// `{presences: [{etudiantId, nom, prenom, present, justifie, presenceId}]}`.
-  Future<Fiche> tableauPresences(String coursId, String date) => ficheDe(
-        ApiEndpoints.presencesTableau(coursId),
-        parametres: {'date': date},
+  Future<Fiche> tableauPresences(ClasseCours classe, String date) => ficheDe(
+        ApiEndpoints.presencesTableau(classe.coursId),
+        parametres: {'date': date, ...classe.parametres},
         contexte: 'Le tableau des présences n\'a pas pu être chargé.',
-      );
-
-  /// QR de présence imprimable, rendu en image PNG.
-  Future<List<int>> genererQrPresence(String coursId, {String? seanceId}) =>
-      octetsDe(
-        ApiEndpoints.presenceGenererQr,
-        parametres: {'coursId': coursId, 'seanceId': seanceId ?? ''},
-        contexte: 'Le QR code n\'a pas pu être généré.',
       );
 
   // ─── Vacations (jour / soir) ───────────────────────────────
@@ -307,8 +327,12 @@ class ProfesseurPedagogieService extends ServiceApi {
         contexte: 'Les présences n\'ont pas pu être enregistrées.',
       );
 
-  Future<List<Fiche>> historiquePresences(String professeurId) =>
-      listeDe(ApiEndpoints.professeurPresencesHistorique(professeurId));
+  /// Séances tenues, par classe : `{coursTitre, date, total, presents}`.
+  Future<List<Fiche>> seancesTenues(String professeurId) async =>
+      seancesDepuisPresences(await listeDe(
+        ApiEndpoints.professeurPresencesHistorique(professeurId),
+        contexte: 'L\'historique des présences n\'a pas pu être chargé.',
+      ));
 
   /// Marque une absence comme justifiée.
   ///
@@ -340,6 +364,27 @@ class ProfesseurPedagogieService extends ServiceApi {
   Future<Fiche> creerExamen(Map<String, dynamic> donnees) =>
       poster(ApiEndpoints.evaluationsExamens, corps: donnees);
 
+  /// Étudiants de la classe et leur cote à une interrogation ou un TP.
+  Future<List<Fiche>> cotesEvaluation(
+    String evaluationId,
+    Map<String, dynamic> parametres,
+  ) =>
+      listeDe(
+        ApiEndpoints.evaluationCotes(evaluationId),
+        parametres: parametres,
+        contexte: 'La liste des étudiants n\'a pas pu être chargée.',
+      );
+
+  Future<Fiche> enregistrerCotesEvaluation(
+    String evaluationId,
+    List<Map<String, dynamic>> cotes,
+  ) =>
+      mettreAJour(
+        ApiEndpoints.evaluationCotes(evaluationId),
+        corps: cotes,
+        contexte: 'Les cotes n\'ont pas pu être enregistrées.',
+      );
+
   /// Évaluation de l'enseignant par ses étudiants (« Mon évaluation »).
   Future<List<Fiche>> monEvaluation(String professeurId) =>
       listeDe(ApiEndpoints.evaluationsProfesseur(professeurId));
@@ -348,9 +393,6 @@ class ProfesseurPedagogieService extends ServiceApi {
 
   Future<List<Fiche>> baremes(String professeurId) =>
       listeDe(ApiEndpoints.baremesProfesseur(professeurId));
-
-  Future<List<Fiche>> baremesDuCours(String coursId) =>
-      listeDe(ApiEndpoints.baremesCours(coursId));
 
   Future<Fiche> creerBareme(Map<String, dynamic> donnees) =>
       poster(ApiEndpoints.baremes, corps: donnees);
@@ -368,16 +410,21 @@ class ProfesseurPedagogieService extends ServiceApi {
   Future<Fiche> proposerSujet(Map<String, dynamic> donnees) =>
       poster(ApiEndpoints.tfcSujets, corps: donnees);
 
-  Future<Fiche> validerSujet(String id) =>
-      corriger(ApiEndpoints.tfcSujetValider(id));
-
   Future<List<Fiche>> encadrements(String professeurId) =>
       listeDe(ApiEndpoints.tfcEncadrementsDe(professeurId));
 
-  Future<Fiche> changerStatutEncadrement(String id, String statut) =>
+  Future<Fiche> creerEncadrement(Map<String, dynamic> donnees) =>
+      poster(ApiEndpoints.tfcEncadrements, corps: donnees);
+
+  /// [defense] porte `dateDefense` et `cote`, exigées pour `SOUTENU`.
+  Future<Fiche> changerStatutEncadrement(
+    String id,
+    String statut, {
+    Map<String, dynamic> defense = const {},
+  }) =>
       corriger(
         ApiEndpoints.tfcEncadrementStatut(id),
-        corps: {'statut': statut},
+        corps: {'statut': statut, ...defense},
       );
 
   Future<List<Fiche>> suiviMemoires(String professeurId) =>

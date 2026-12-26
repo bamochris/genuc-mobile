@@ -99,7 +99,7 @@ class _PlanningCoursScreenState extends State<PlanningCoursScreen> {
     final aucuneSeance = _planning.every((j) => j.seances.isEmpty);
 
     return PagePortail(
-      titre: 'Planning des cours',
+      titre: 'Horaire',
       sousTitre: 'Emploi du temps hebdomadaire type',
       onRafraichir: _charger,
       corps: EtatRequete(

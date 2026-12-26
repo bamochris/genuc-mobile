@@ -5,6 +5,7 @@ import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/export_liste.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../data/models/professeur/classe_cours.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/commun_service.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
@@ -715,18 +716,19 @@ class _CarteCours extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => EtudiantsCoursScreen(
-                        coursId: cours.id,
-                        titreCours: cours.texte('titre'),
+                // Une liste par classe : le Jour et le Soir ne se mélangent pas.
+                for (final classe in ClasseCours.parCle([cours]).values)
+                  TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => EtudiantsCoursScreen(classe: classe),
                       ),
                     ),
+                    icon: const Icon(Icons.groups_rounded, size: 16),
+                    label: Text(
+                      classe.nom.isEmpty ? 'Étudiants' : 'Étudiants ${classe.nom}',
+                    ),
                   ),
-                  icon: const Icon(Icons.groups_rounded, size: 16),
-                  label: const Text('Étudiants'),
-                ),
                 TextButton.icon(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(

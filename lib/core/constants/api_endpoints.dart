@@ -434,6 +434,8 @@ class ApiEndpoints {
       '/api/professeur/alertes/$professeurId';
   static String professeurPlanning(String professeurId) =>
       '/api/professeur/planning/$professeurId';
+  static String professeurEtudiants(String professeurId) =>
+      '/api/professeur/etudiants/$professeurId';
   static String professeurEtudiantsDisponibles(String professeurId) =>
       '/api/professeur/etudiants/disponibles/$professeurId';
   static String professeurPromotions(String professeurId) =>
@@ -475,9 +477,10 @@ class ApiEndpoints {
   // ─── Notes (professeur) ────────────────────────────────────
   static String notesCours(String coursId, String annee) =>
       '/api/notes/cours/$coursId/$annee';
-  static String notesCoursStats(String coursId, String annee) =>
-      '/api/notes/cours/$coursId/$annee/stats';
-  static String notesCalcul(String coursId) => '/api/notes/cours/$coursId/calcul';
+  static String notesPonderation(String coursId, String annee) =>
+      '/api/notes/cours/$coursId/$annee/ponderation';
+  static String notesSecondeSession(String coursId, String annee) =>
+      '/api/notes/seconde-session/$coursId/$annee';
   static String notesLot(String coursId, String annee) =>
       '/api/notes/lot/$coursId/$annee';
   /// Passe les brouillons (EN_COURS) du cours à SOUMISE, chez le chef de département.
@@ -505,13 +508,14 @@ class ApiEndpoints {
       '/api/evaluations/tp/$professeurId';
   static String evaluationsExamensDe(String professeurId) =>
       '/api/evaluations/examens/$professeurId';
+  static String evaluationCotes(String evaluationId) =>
+      '/api/evaluations/$evaluationId/cotes';
   static String evaluationsProfesseur(String professeurId) =>
       '/api/evaluations/professeur/$professeurId';
 
   // ─── Barèmes ───────────────────────────────────────────────
   static const String baremes = '/api/baremes';
   static String bareme(String id) => '/api/baremes/$id';
-  static String baremesCours(String coursId) => '/api/baremes/cours/$coursId';
   static String baremesProfesseur(String professeurId) =>
       '/api/baremes/professeur/$professeurId';
 
@@ -519,7 +523,6 @@ class ApiEndpoints {
   static const String tfcSujets = '/api/tfc/sujets';
   static String tfcSujetsDe(String professeurId) =>
       '/api/tfc/sujets/$professeurId';
-  static String tfcSujetValider(String id) => '/api/tfc/sujets/$id/valider';
   static const String tfcEncadrements = '/api/tfc/encadrements';
   static String tfcEncadrementsDe(String professeurId) =>
       '/api/tfc/encadrements/$professeurId';
@@ -599,10 +602,6 @@ class ApiEndpoints {
   static const String attendanceSeancesDuJour =
       '/api/attendance/professeur/seances-du-jour';
 
-  // ─── Présences classiques (QR imprimé, saisie) ─────────────
-  static const String presenceGenererQr = '/api/presences/generer-qr';
-  static const String presenceScanner = '/api/presences/scanner';
-  static String presencesCours(String coursId) => '/api/presences/cours/$coursId';
 
   /// Analyse d'un fichier de notes SANS écriture. À appeler avant
   /// `notesImport` : l'import enregistre les lignes valides même quand

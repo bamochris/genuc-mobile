@@ -1,22 +1,19 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/fichiers.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../data/models/professeur/classe_cours.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
-import 'smart_presence_screen.dart';
 
-/// Module « Présences » du portail enseignant : saisie manuelle, QR imprimé,
-/// historique et statistiques.
+/// Module « Présences » du portail enseignant : saisie manuelle, historique et
+/// statistiques.
 ///
 /// Smart Présence (séance à double preuve) reste dans son propre écran : elle
 /// n'a ni le même modèle de données ni le même cycle de vie que la feuille de
@@ -38,8 +35,8 @@ class SaisiePresencesScreen extends StatefulWidget {
 }
 
 class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
-  Map<String, String> _cours = const {};
-  String? _coursId;
+  Map<String, ClasseCours> _classes = const {};
+  String? _cle;
   String _date = dateIsoDuJour();
 
   List<Fiche> _lignes = const [];
@@ -64,15 +61,16 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
       _erreur = null;
     });
     try {
-      final cours = await context
+      final classes = await context
           .read<ProfesseurPedagogieService>()
-          .mesCours(professeurId);
+          .mesClasses(professeurId);
       if (!mounted) return;
       setState(() {
-        _cours = {
-          for (final c in cours)
-            c.id: c.texte('titre', alias: const ['nom', 'intitule'], defaut: '—'),
-        };
+        _classes = classes;
+        if (!classes.containsKey(_cle)) {
+          _cle = null;
+          _lignes = const [];
+        }
         _chargementCours = false;
       });
     } on ApiException catch (e) {
@@ -85,8 +83,8 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
   }
 
   Future<void> _chargerFeuille() async {
-    final coursId = _coursId;
-    if (coursId == null) return;
+    final classe = _classes[_cle];
+    if (classe == null) return;
 
     setState(() {
       _chargementFeuille = true;
@@ -95,7 +93,7 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
     try {
       final tableau = await context
           .read<ProfesseurPedagogieService>()
-          .tableauPresences(coursId, _date);
+          .tableauPresences(classe, _date);
       if (!mounted) return;
       final lignes = tableau.liste('presences');
       setState(() {
@@ -128,7 +126,7 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
     final presents = _presents.values.where((p) => p).length;
 
     return PagePortail(
-      titre: 'Saisie des présences',
+      titre: 'Saisie manuelle',
       sousTitre: 'Feuille d\'appel',
       onRafraichir: _chargerCours,
       floatingActionButton: _lignes.isEmpty
@@ -166,10 +164,14 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
               child: Column(
                 children: [
                   SelecteurCours(
-                    valeur: _coursId,
-                    cours: _cours,
+                    libelle: 'Classe et cours',
+                    valeur: _cle,
+                    cours: _classes.map((cle, c) => MapEntry(cle, c.libelle)),
                     onChange: (v) {
-                      setState(() => _coursId = v);
+                      setState(() {
+                        _cle = v;
+                        _lignes = const [];
+                      });
                       _chargerFeuille();
                     },
                   ),
@@ -192,11 +194,11 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
                 padding: EdgeInsets.symmetric(vertical: 40),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (_coursId == null)
+            else if (_cle == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 40),
                 child: Text(
-                  'Choisissez un cours pour afficher la feuille d\'appel.',
+                  'Choisissez une classe et un cours pour afficher la feuille d\'appel.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textMutedOf(context)),
                 ),
@@ -205,7 +207,7 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 40),
                 child: Text(
-                  'Aucun étudiant inscrit à ce cours pour cette date.',
+                  'Aucun étudiant inscrit dans cette classe pour cette date.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textMutedOf(context)),
                 ),
@@ -270,8 +272,8 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
   }
 
   Future<void> _enregistrer() async {
-    final coursId = _coursId;
-    if (coursId == null) return;
+    final classe = _classes[_cle];
+    if (classe == null) return;
 
     setState(() => _enregistrement = true);
     try {
@@ -284,7 +286,7 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
           .toList();
       await context
           .read<ProfesseurPedagogieService>()
-          .saisirPresences(coursId: coursId, presences: lot);
+          .saisirPresences(coursId: classe.coursId, presences: lot);
       if (!mounted) return;
       setState(() {
         _message = 'Feuille d\'appel enregistrée.';
@@ -391,235 +393,6 @@ class _LignePresence extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────
-// QR de présence imprimable
-// ─────────────────────────────────────────────────────────────
-
-/// Génère le QR fixe d'une séance, destiné à être imprimé ou affiché.
-///
-/// **Ce n'est pas l'écran de projection.** Le code produit ici est une image
-/// figée, sans preuve de proximité : photographié, il reste valable. Il rend
-/// service quand la salle n'a ni réseau ni vidéoprojecteur, et rien d'autre.
-/// La projection en séance, avec un code renouvelé toutes les quinze
-/// secondes, appartient à [SmartPresenceProfesseurScreen] — l'écran y renvoie
-/// désormais, parce que son ancien sous-titre « code à projeter » conduisait
-/// les enseignants ici, devant un QR immobile.
-class GenererQrScreen extends StatefulWidget {
-  const GenererQrScreen({super.key});
-
-  @override
-  State<GenererQrScreen> createState() => _GenererQrScreenState();
-}
-
-class _GenererQrScreenState extends State<GenererQrScreen> {
-  Map<String, String> _cours = const {};
-  String? _coursId;
-  Uint8List? _image;
-  bool _chargement = true;
-  bool _generation = false;
-  String? _erreur;
-  String? _message;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _chargerCours());
-  }
-
-  Future<void> _chargerCours() async {
-    final professeurId = context.read<AuthProvider>().user?.id ?? '';
-    setState(() {
-      _chargement = true;
-      _erreur = null;
-    });
-    try {
-      final cours = await context
-          .read<ProfesseurPedagogieService>()
-          .mesCours(professeurId);
-      if (!mounted) return;
-      setState(() {
-        _cours = {
-          for (final c in cours)
-            c.id: c.texte('titre', alias: const ['nom'], defaut: '—'),
-        };
-        _chargement = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _erreur = e.message;
-        _chargement = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PagePortail(
-      titre: 'QR imprimable',
-      sousTitre: 'Code fixe, à imprimer ou afficher en salle',
-      onRafraichir: _chargerCours,
-      corps: EtatRequete(
-        chargement: _chargement,
-        erreur: _erreur,
-        vide: false,
-        onReessayer: _chargerCours,
-        enfant: ListView(
-          padding: Responsive.margePage(context),
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            if (_message != null)
-              BandeauMessage(
-                message: _message!,
-                succes: false,
-                onFermer: () => setState(() => _message = null),
-              ),
-            _AiguillageSmartPresence(
-              onOuvrir: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SmartPresenceProfesseurScreen(),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            CartePortail(
-              child: SelecteurCours(
-                valeur: _coursId,
-                cours: _cours,
-                onChange: (v) => setState(() {
-                  _coursId = v;
-                  _image = null;
-                }),
-              ),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _coursId == null || _generation ? null : _generer,
-              icon: _generation
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.qr_code_2_rounded),
-              label: Text(_generation ? 'Génération…' : 'Générer le QR'),
-            ),
-            if (_image != null) ...[
-              const SizedBox(height: 24),
-              CartePortail(
-                child: Column(
-                  children: [
-                    // Fond blanc imposé : un QR sur surface ardoise n'est pas
-                    // décodable par la caméra en thème sombre.
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      color: Colors.white,
-                      child: Image.memory(_image!, fit: BoxFit.contain),
-                    ),
-                    const SizedBox(height: 14),
-                    OutlinedButton.icon(
-                      onPressed: _partager,
-                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                      label: const Text('Ouvrir / imprimer'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _generer() async {
-    setState(() => _generation = true);
-    try {
-      final octets = await context
-          .read<ProfesseurPedagogieService>()
-          .genererQrPresence(_coursId!);
-      if (!mounted) return;
-      setState(() => _image = Uint8List.fromList(octets));
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _message = e is ApiException ? e.message : e.toString());
-    } finally {
-      if (mounted) setState(() => _generation = false);
-    }
-  }
-
-  Future<void> _partager() async {
-    final image = _image;
-    if (image == null) return;
-    await Fichiers.enregistrerEtOuvrir(image, 'qr-presence.png');
-  }
-}
-
-/// Renvoie vers l'écran de projection quand c'est lui qui est cherché.
-///
-/// Deux entrées de menu portent un QR ; celle-ci annonçait « code à
-/// projeter » et rendait une image immobile. Plutôt que de laisser
-/// l'enseignant conclure que la rotation du code est en panne, l'écran dit
-/// laquelle des deux fait quoi.
-class _AiguillageSmartPresence extends StatelessWidget {
-  final VoidCallback onOuvrir;
-
-  const _AiguillageSmartPresence({required this.onOuvrir});
-
-  @override
-  Widget build(BuildContext context) {
-    return CartePortail(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.cast_rounded,
-                  size: 20,
-                  color: AppTheme.accentGraphique(context, AppTheme.primary)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Vous cherchez le code à projeter ?',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Le code de cette page est fixe : il sert à être imprimé ou '
-            'affiché en salle, et ne change jamais.\n\n'
-            'Pour la projection en séance, ouvrez Smart Présence : le code y '
-            'se renouvelle toutes les quinze secondes, ce qui rend une photo '
-            'du tableau inutilisable.',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.45,
-              color: AppTheme.textSecondaryOf(context),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: onOuvrir,
-              icon: const Icon(Icons.fingerprint_rounded, size: 18),
-              label: const Text('Ouvrir Smart Présence'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
 // Historique et statistiques
 // ─────────────────────────────────────────────────────────────
 
@@ -672,7 +445,7 @@ class _HistoriquePresencesScreenState extends State<HistoriquePresencesScreen>
     try {
       final seances = await context
           .read<ProfesseurPedagogieService>()
-          .historiquePresences(professeurId);
+          .seancesTenues(professeurId);
       if (!mounted) return;
       setState(() {
         _seances = seances;
@@ -813,7 +586,7 @@ class _HistoriquePresencesScreenState extends State<HistoriquePresencesScreen>
           ],
         ),
         const SizedBox(height: 20),
-        const EnteteSection(titre: 'Par cours', icone: Icons.menu_book_rounded),
+        const EnteteSection(titre: 'Par classe et par cours', icone: Icons.menu_book_rounded),
         for (final entree in parCours.entries) ...[
           CartePortail(
             child: BarreProgression(

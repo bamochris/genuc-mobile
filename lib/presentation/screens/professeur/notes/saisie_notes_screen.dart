@@ -1,56 +1,61 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../data/models/professeur/classe_cours.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/annees_academiques_provider.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../widgets/champ_cote.dart';
 import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
+import 'historique_notes_screen.dart';
+import 'seconde_session.dart';
 
-/// Notes saisies pour un étudiant, avant envoi.
+typedef _Cotes = ({double? tp, double? interrogation, double? examen});
+
+/// Une ligne de la fiche : les cotes à l'écran et celles du serveur.
 class _SaisieEtudiant {
   final String inscriptionId;
   final String nom;
   final String matricule;
+  final String statut;
 
-  double? tp;
-  double? interrogation;
-  double? examen;
+  /// Publiée ou passée en seconde session : la première session est close.
+  final bool close;
+
+  _Cotes cotes;
+  _Cotes enregistrees;
 
   _SaisieEtudiant({
     required this.inscriptionId,
     required this.nom,
     required this.matricule,
-    this.tp,
-    this.interrogation,
-    this.examen,
-  });
+    required this.statut,
+    required this.close,
+    required this.cotes,
+  }) : enregistrees = cotes;
 
-  /// Note finale indicative, avec la pondération 30 / 20 / 50 affichée par le
-  /// portail web. Le calcul qui fait foi reste celui du serveur (le barème du
-  /// cours peut être différent) : c'est une aide à la saisie, pas un résultat.
-  double? get finale {
-    if (tp == null || interrogation == null || examen == null) return null;
-    return tp! * 0.3 + interrogation! * 0.2 + examen! * 0.5;
-  }
+  bool get modifiee => cotes != enregistrees;
+
+  double? finale(Ponderation p) =>
+      p.finale(cotes.tp, cotes.interrogation, cotes.examen);
 
   Map<String, dynamic> versJson(String professeurId) => {
-        'inscriptionId': int.tryParse(inscriptionId) ?? inscriptionId,
-        'noteTP': tp,
-        'noteInterrogation': interrogation,
-        'noteExamen': examen,
-        'professeurId': professeurId,
-      };
+    'inscriptionId': int.tryParse(inscriptionId) ?? inscriptionId,
+    'noteTP': cotes.tp,
+    'noteInterrogation': cotes.interrogation,
+    'noteExamen': cotes.examen,
+    'professeurId': professeurId,
+  };
 }
 
-/// Encodage des notes d'un cours.
+/// Fiche de cotes d'une classe, pour un cours et une session.
 ///
 /// Reprend le comportement du portail web, y compris l'enregistrement
 /// automatique cinq secondes après la dernière frappe : une session d'encodage
@@ -64,8 +69,16 @@ class SaisieNotesScreen extends StatefulWidget {
 }
 
 class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
-  Map<String, String> _cours = const {};
-  String? _coursId;
+  Map<String, ClasseCours> _classes = const {};
+  String? _cle;
+  int _session = 1;
+  Ponderation? _ponderation;
+
+  /// Change quand un changement de fiche est refusé : les listes déroulantes
+  /// reviennent alors au choix qui correspond aux cotes affichées.
+  int _revision = 0;
+
+  ClasseCours? get _classe => _classes[_cle];
 
   /// C'est ici que l'année en dur coûtait le plus cher : cet écran enregistre
   /// TOUT SEUL, cinq secondes après la dernière frappe, sur
@@ -94,14 +107,18 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
 
   @override
   void dispose() {
+    // Quitter l'écran dans les cinq secondes ne doit pas perdre la saisie.
+    if (_minuterieAutoEnregistrement?.isActive ?? false) {
+      _envoyer(_etudiants.where((e) => e.modifiee).toList()).ignore();
+    }
     _minuterieAutoEnregistrement?.cancel();
     super.dispose();
   }
 
-  ProfesseurPedagogieService get _service =>
-      context.read<ProfesseurPedagogieService>();
+  late final ProfesseurPedagogieService _service = context
+      .read<ProfesseurPedagogieService>();
 
-  String get _professeurId => context.read<AuthProvider>().user?.id ?? '';
+  late final String _professeurId = context.read<AuthProvider>().user?.id ?? '';
 
   Future<void> _chargerCours() async {
     setState(() {
@@ -110,15 +127,14 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
     });
     await _chargerAnnees();
     try {
-      final cours = await _service.mesCours(_professeurId);
+      final classes = await _service.mesClasses(_professeurId);
       if (!mounted) return;
       setState(() {
-        _cours = {
-          for (final c in cours)
-            c.id: [c.texte('code'), c.texte('titre')]
-                .where((v) => v.isNotEmpty)
-                .join(' – '),
-        };
+        _classes = classes;
+        if (!classes.containsKey(_cle)) {
+          _cle = null;
+          _etudiants = [];
+        }
         _chargement = false;
       });
     } on ApiException catch (e) {
@@ -138,33 +154,62 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
     setState(() => _annee ??= referentiel.anneeParDefaut);
   }
 
-  Future<void> _chargerEtudiants() async {
-    final coursId = _coursId;
+  Future<void> _chargerPonderation() async {
+    final classe = _classe;
     final annee = _annee;
-    if (coursId == null) {
+    setState(() => _ponderation = null);
+    if (classe == null || annee == null) return;
+    try {
+      final p = await _service.ponderation(classe.coursId, annee);
+      if (mounted && _classe == classe && _annee == annee) {
+        setState(() => _ponderation = p);
+      }
+    } on ApiException {
+      // L'aperçu retombe sur 30 / 20 / 50 ; la cote qui compte est au serveur.
+    }
+  }
+
+  /// Une autre classe, année ou session : la saisie en attente part d'abord.
+  Future<void> _changerDeFiche(VoidCallback appliquer) async {
+    if (!await _enregistrer(automatique: true)) {
+      if (mounted) setState(() => _revision++);
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      appliquer();
+      _etudiants = [];
+      _message = null;
+    });
+    await _chargerPonderation();
+  }
+
+  Future<void> _chargerEtudiants() async {
+    final classe = _classe;
+    final annee = _annee;
+    if (classe == null) {
       setState(() {
-        _message = 'Sélectionnez d\'abord un cours.';
+        _message = 'Sélectionnez d\'abord une classe et un cours.';
         _messageSucces = false;
       });
       return;
     }
     if (annee == null) {
       setState(() {
-        _message = 'Aucune année académique n\'est ouverte pour votre '
+        _message =
+            'Aucune année académique n\'est ouverte pour votre '
             'établissement : la saisie est impossible.';
         _messageSucces = false;
       });
       return;
     }
+    if (!await _enregistrer(automatique: true) || !mounted) return;
 
-    setState(() {
-      _chargementEtudiants = true;
-      _message = null;
-    });
+    setState(() => _chargementEtudiants = true);
 
     try {
-      final inscrits = await _service.etudiantsDuCours(coursId);
-      final notes = await _service.notesDuCours(coursId, annee);
+      final inscrits = await _service.etudiantsDeLaClasse(classe);
+      final notes = await _service.notesDeLaClasse(classe, annee);
 
       final parInscription = <String, Fiche>{
         for (final n in notes) n.texte('inscriptionId'): n,
@@ -176,13 +221,21 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
           final note = parInscription[e.id];
           return _SaisieEtudiant(
             inscriptionId: e.id,
-            nom: [e.texte('prenom'), e.texte('nom')]
-                .where((v) => v.isNotEmpty)
-                .join(' '),
+            nom: [
+              e.texte('nom'),
+              e.texte('prenom'),
+            ].where((v) => v.isNotEmpty).join(' '),
             matricule: e.texte('matricule'),
-            tp: note?.decimalOuNul('noteTP'),
-            interrogation: note?.decimalOuNul('noteInterrogation'),
-            examen: note?.decimalOuNul('noteExamen'),
+            statut: note?.texte('statut') ?? '',
+            close:
+                note != null &&
+                (note.texte('statut') == 'PUBLIEE' ||
+                    note.decimalOuNul('noteRattrapage') != null),
+            cotes: (
+              tp: note?.decimalOuNul('noteTP'),
+              interrogation: note?.decimalOuNul('noteInterrogation'),
+              examen: note?.decimalOuNul('noteExamen'),
+            ),
           );
         }).toList();
         _chargementEtudiants = false;
@@ -206,46 +259,49 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
     );
   }
 
-  Future<void> _enregistrer({bool automatique = false}) async {
-    final coursId = _coursId;
-    final annee = _annee;
-    if (coursId == null || _etudiants.isEmpty) return;
-    _minuterieAutoEnregistrement?.cancel();
+  Future<void> _envoyer(List<_SaisieEtudiant> lignes) =>
+      _service.enregistrerNotes(
+        coursId: _classe!.coursId,
+        annee: _annee!,
+        notes: lignes.map((e) => e.versJson(_professeurId)).toList(),
+      );
 
-    // Garde-fou de l'enregistrement AUTOMATIQUE : sans année connue l'appel
-    // partirait sur `/api/notes/lot/12/` et ne rattacherait la saisie à rien.
-    // On ne prévient que sur un geste explicite — un message surgi de nulle
-    // part pendant la frappe serait plus déroutant qu'utile.
-    if (annee == null) {
+  /// Rend `false` quand des cotes restent à l'écran sans être enregistrées.
+  ///
+  /// Seules les lignes modifiées partent : renvoyer toute la classe faisait
+  /// échouer l'ensemble dès qu'une cote était publiée, et effaçait des visas.
+  Future<bool> _enregistrer({bool automatique = false}) async {
+    _minuterieAutoEnregistrement?.cancel();
+    final lignes = _etudiants.where((e) => e.modifiee).toList();
+    if (lignes.isEmpty) {
       if (!automatique) {
         setState(() {
-          _message = 'Aucune année académique n\'est ouverte : '
-              'l\'enregistrement est impossible.';
-          _messageSucces = false;
+          _message = 'Aucune modification à enregistrer.';
+          _messageSucces = true;
         });
       }
-      return;
+      return true;
     }
-
+    final envoyees = {for (final e in lignes) e: e.cotes};
     if (automatique) setState(() => _enregistrementAuto = true);
 
     try {
-      await _service.enregistrerNotes(
-        coursId: coursId,
-        annee: annee,
-        notes: _etudiants.map((e) => e.versJson(_professeurId)).toList(),
-      );
-      if (!mounted) return;
+      await _envoyer(lignes);
+      envoyees.forEach((e, cotes) => e.enregistrees = cotes);
+      if (!mounted) return true;
       setState(() {
         _dernierEnregistrement = DateTime.now();
         _enregistrementAuto = false;
         if (!automatique) {
-          _message = 'Brouillon enregistré. « Soumettre » l\'envoie au chef de département.';
+          _message =
+              'Brouillon enregistré. Il n\'est pas encore soumis au '
+              'chef de département.';
           _messageSucces = true;
         }
       });
+      return true;
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _enregistrementAuto = false;
         // Même en enregistrement automatique, l'échec est signalé : silencieux,
@@ -255,24 +311,27 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
             : e.message;
         _messageSucces = false;
       });
+      return false;
     }
   }
 
-  /// Enregistre les dernières saisies puis soumet les brouillons au chef de département.
+  /// Enregistre les dernières saisies puis soumet les brouillons de la classe.
   Future<void> _soumettre() async {
-    final coursId = _coursId;
+    final classe = _classe;
     final annee = _annee;
-    if (coursId == null || annee == null) return;
-    await _enregistrer();
-    if (!mounted || !_messageSucces) return;
+    if (classe == null || annee == null) return;
+    if (!await _enregistrer(automatique: true) || !mounted) return;
     try {
-      final reponse = await _service.soumettreNotes(coursId, annee);
+      final reponse = await _service.soumettreNotes(classe, annee);
       if (!mounted) return;
       setState(() {
-        _message = reponse.texte('message',
-            defaut: 'Notes soumises au chef de département.');
+        _message = reponse.texte(
+          'message',
+          defaut: 'Cotes soumises au chef de département.',
+        );
         _messageSucces = true;
       });
+      await _chargerEtudiants();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -285,8 +344,8 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
   @override
   Widget build(BuildContext context) {
     return PagePortail(
-      titre: 'Saisie des notes',
-      sousTitre: 'Encodage par cours et année académique',
+      titre: 'Fiche de cotes',
+      sousTitre: 'Moyenne annuelle et examen, par classe et par session',
       onRafraichir: _chargerCours,
       actions: [
         if (_etudiants.isNotEmpty)
@@ -306,7 +365,7 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
       corps: EtatRequete(
         chargement: _chargement,
         erreur: _erreur,
-        vide: _cours.isEmpty,
+        vide: _classes.isEmpty,
         onReessayer: _chargerCours,
         iconeVide: Icons.menu_book_rounded,
         messageVide: 'Aucun cours ne vous est attribué.',
@@ -325,71 +384,96 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
               dernier: _dernierEnregistrement,
             ),
             SelecteurCours(
-              valeur: _coursId,
-              cours: _cours,
-              onChange: (v) => setState(() {
-                _coursId = v;
-                _etudiants = [];
-              }),
+              key: ValueKey('classe-$_revision'),
+              libelle: 'Classe et cours',
+              valeur: _cle,
+              cours: _classes.map((cle, c) => MapEntry(cle, c.libelle)),
+              onChange: (v) => _changerDeFiche(() => _cle = v),
             ),
             const SizedBox(height: 12),
-            Builder(builder: (context) {
-              final referentiel = context.watch<AnneesAcademiquesProvider>();
-              return SelecteurAnnee(
-                valeur: _annee,
-                annees: referentiel.annees,
-                anneeActive: referentiel.anneeActive,
-                chargement: referentiel.chargement,
-                onChange: (v) => setState(() {
-                  _annee = v;
-                  // Les notes chargées appartiennent à l'année qu'on quitte :
-                  // les garder à l'écran ferait saisir dans la nouvelle par
-                  // dessus les valeurs de l'ancienne.
-                  _etudiants = [];
-                }),
-              );
-            }),
+            Builder(
+              builder: (context) {
+                final referentiel = context.watch<AnneesAcademiquesProvider>();
+                return SelecteurAnnee(
+                  key: ValueKey('annee-$_revision'),
+                  valeur: _annee,
+                  annees: referentiel.annees,
+                  anneeActive: referentiel.anneeActive,
+                  chargement: referentiel.chargement,
+                  onChange: (v) => _changerDeFiche(() => _annee = v),
+                );
+              },
+            ),
             const SizedBox(height: 12),
-            LigneOuColonne(
-              enfants: [
-                ElevatedButton.icon(
-                  onPressed: _chargementEtudiants ? null : _chargerEtudiants,
-                  icon: const Icon(Icons.groups_rounded, size: 18),
-                  label: Text(
-                    _chargementEtudiants
-                        ? 'Chargement…'
-                        : 'Charger les étudiants',
-                  ),
-                ),
+            DropdownButtonFormField<int>(
+              key: ValueKey('session-$_revision'),
+              initialValue: _session,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Session'),
+              items: const [
+                DropdownMenuItem(value: 1, child: Text('Première session')),
+                DropdownMenuItem(value: 2, child: Text('Seconde session')),
               ],
+              onChanged: (v) => _changerDeFiche(() => _session = v ?? 1),
             ),
-            const SizedBox(height: 20),
-            if (_etudiants.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 30),
-                child: Text(
-                  _coursId == null
-                      ? 'Sélectionnez un cours puis chargez ses étudiants.'
-                      : 'Aucun étudiant chargé pour ce cours.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppTheme.textMutedOf(context)),
+            if (_ponderation != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _ponderation!.libelle,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.textMutedOf(context),
                 ),
-              )
-            else ...[
-              EnteteSection(
-                titre: '${_etudiants.length} étudiant'
-                    '${_etudiants.length > 1 ? 's' : ''}',
-                icone: Icons.edit_note_rounded,
               ),
-              for (final etudiant in _etudiants) ...[
-                _LigneSaisie(
-                  etudiant: etudiant,
-                  onChange: () {
-                    setState(() {});
-                    _programmerEnregistrementAuto();
-                  },
+            ],
+            const SizedBox(height: 12),
+            if (_session == 2) ...[
+              if (_classe != null && _annee != null)
+                SecondeSession(
+                  key: ValueKey('$_cle-$_annee'),
+                  classe: _classe!,
+                  annee: _annee!,
+                  ponderation: _ponderation ?? const Ponderation(),
                 ),
-                const SizedBox(height: 10),
+            ] else ...[
+              ElevatedButton.icon(
+                onPressed: _chargementEtudiants ? null : _chargerEtudiants,
+                icon: const Icon(Icons.groups_rounded, size: 18),
+                label: Text(
+                  _chargementEtudiants ? 'Chargement…' : 'Ouvrir la fiche',
+                ),
+              ),
+              const SizedBox(height: 20),
+              if (_etudiants.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 30),
+                  child: Text(
+                    _cle == null
+                        ? 'Sélectionnez une classe et un cours, puis ouvrez la fiche.'
+                        : 'Aucun étudiant affiché pour cette classe.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppTheme.textMutedOf(context)),
+                  ),
+                )
+              else ...[
+                EnteteSection(
+                  titre:
+                      '${_etudiants.length} étudiant'
+                      '${_etudiants.length > 1 ? 's' : ''}',
+                  icone: Icons.edit_note_rounded,
+                ),
+                for (final etudiant in _etudiants) ...[
+                  _LigneSaisie(
+                    key: ValueKey(etudiant.inscriptionId),
+                    etudiant: etudiant,
+                    ponderation: _ponderation ?? const Ponderation(),
+                    onChange: () {
+                      setState(() {});
+                      _programmerEnregistrementAuto();
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
               ],
             ],
           ],
@@ -413,8 +497,8 @@ class _EtatEnregistrement extends StatelessWidget {
     final heure = dernier == null
         ? ''
         : '${dernier!.hour.toString().padLeft(2, '0')}:'
-            '${dernier!.minute.toString().padLeft(2, '0')}:'
-            '${dernier!.second.toString().padLeft(2, '0')}';
+              '${dernier!.minute.toString().padLeft(2, '0')}:'
+              '${dernier!.second.toString().padLeft(2, '0')}';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -446,20 +530,29 @@ class _EtatEnregistrement extends StatelessWidget {
   }
 }
 
-/// Une ligne de saisie : trois notes sur 20 et le total indicatif.
-///
-/// Le tableau à six colonnes du web ne tient pas sur un téléphone : chaque
-/// étudiant occupe une carte, ses trois champs sur une ligne qui passe en
-/// colonne quand la largeur manque.
+/// Une ligne de la fiche. Le tableau du web ne tient pas sur un téléphone :
+/// chaque étudiant occupe une carte.
 class _LigneSaisie extends StatelessWidget {
   final _SaisieEtudiant etudiant;
+  final Ponderation ponderation;
   final VoidCallback onChange;
 
-  const _LigneSaisie({required this.etudiant, required this.onChange});
+  const _LigneSaisie({
+    super.key,
+    required this.etudiant,
+    required this.ponderation,
+    required this.onChange,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final finale = etudiant.finale;
+    final finale = etudiant.finale(ponderation);
+    final cotes = etudiant.cotes;
+    final annuelle = ponderation.moyenneAnnuelle(cotes.tp, cotes.interrogation);
+    void changer(_Cotes nouvelles) {
+      etudiant.cotes = nouvelles;
+      onChange();
+    }
 
     return CartePortail(
       child: Column(
@@ -479,7 +572,10 @@ class _LigneSaisie extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      etudiant.matricule,
+                      [
+                        etudiant.matricule,
+                        statutsCotes[etudiant.statut]?.$1 ?? '',
+                      ].where((v) => v.isNotEmpty).join(' · '),
                       style: TextStyle(
                         fontSize: 12,
                         color: AppTheme.textMutedOf(context),
@@ -489,12 +585,12 @@ class _LigneSaisie extends StatelessWidget {
                 ),
               ),
               Pastille(
-                texte: finale == null
-                    ? '—'
-                    : '${finale.toStringAsFixed(2)}/20',
+                texte: finale == null ? '—' : '${finale.toStringAsFixed(2)}/20',
                 couleur: finale == null
                     ? AppTheme.statutNavy
-                    : (finale >= 10 ? AppTheme.statutVert : AppTheme.statutRouge),
+                    : (finale >= 10
+                          ? AppTheme.statutVert
+                          : AppTheme.statutRouge),
               ),
             ],
           ),
@@ -503,87 +599,48 @@ class _LigneSaisie extends StatelessWidget {
             espacement: 10,
             seuil: 420,
             enfants: [
-              _ChampNote(
+              ChampCote(
                 libelle: 'TP',
-                valeur: etudiant.tp,
-                onChange: (v) {
-                  etudiant.tp = v;
-                  onChange();
-                },
+                valeur: cotes.tp,
+                actif: !etudiant.close,
+                onChange: (v) => changer((
+                  tp: v,
+                  interrogation: etudiant.cotes.interrogation,
+                  examen: etudiant.cotes.examen,
+                )),
               ),
-              _ChampNote(
-                libelle: 'Interro',
-                valeur: etudiant.interrogation,
-                onChange: (v) {
-                  etudiant.interrogation = v;
-                  onChange();
-                },
+              ChampCote(
+                libelle: 'Interrogations',
+                valeur: cotes.interrogation,
+                actif: !etudiant.close,
+                onChange: (v) => changer((
+                  tp: etudiant.cotes.tp,
+                  interrogation: v,
+                  examen: etudiant.cotes.examen,
+                )),
               ),
-              _ChampNote(
+              ChampCote(
                 libelle: 'Examen',
-                valeur: etudiant.examen,
-                onChange: (v) {
-                  etudiant.examen = v;
-                  onChange();
-                },
+                valeur: cotes.examen,
+                actif: !etudiant.close,
+                onChange: (v) => changer((
+                  tp: etudiant.cotes.tp,
+                  interrogation: etudiant.cotes.interrogation,
+                  examen: v,
+                )),
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          Text(
+            'Moyenne annuelle : ${annuelle?.toStringAsFixed(2) ?? '—'}',
+            style: TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSecondaryOf(context),
+            ),
+          ),
         ],
       ),
-    );
-  }
-}
-
-class _ChampNote extends StatefulWidget {
-  final String libelle;
-  final double? valeur;
-  final ValueChanged<double?> onChange;
-
-  const _ChampNote({
-    required this.libelle,
-    required this.valeur,
-    required this.onChange,
-  });
-
-  @override
-  State<_ChampNote> createState() => _ChampNoteState();
-}
-
-class _ChampNoteState extends State<_ChampNote> {
-  late final TextEditingController _controleur = TextEditingController(
-    text: widget.valeur?.toString() ?? '',
-  );
-
-  @override
-  void dispose() {
-    _controleur.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: _controleur,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-      decoration: InputDecoration(
-        labelText: '${widget.libelle} /20',
-        isDense: true,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      ),
-      onChanged: (texte) {
-        if (texte.trim().isEmpty) {
-          widget.onChange(null);
-          return;
-        }
-        final valeur = double.tryParse(texte.replaceAll(',', '.'));
-        // Une note hors 0–20 n'est pas transmise : le serveur la refuserait en
-        // bloc, et toute la session d'encodage serait perdue avec elle.
-        if (valeur == null || valeur < 0 || valeur > 20) return;
-        widget.onChange(valeur);
-      },
     );
   }
 }

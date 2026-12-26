@@ -35,7 +35,7 @@ import '../screens/professeur/delegations/delegations_screen.dart';
 import '../screens/professeur/deliberation/deliberation_screen.dart';
 import '../screens/professeur/encadrement/encadrement_screens.dart';
 import '../screens/professeur/evaluations/evaluations_screens.dart';
-import '../screens/professeur/notes/calculs_historique_screen.dart';
+import '../screens/professeur/notes/historique_notes_screen.dart';
 import '../screens/professeur/notes/import_export_notes_screen.dart';
 import '../screens/professeur/notes/saisie_notes_screen.dart';
 import '../screens/professeur/presences/presences_screens.dart';
@@ -397,7 +397,7 @@ class MenuPortail {
           // le geste mobile est un seul parcours — la caméra s'y ouvre déjà.
           Destination(
             chemin: '/etudiant/presences/scanner',
-            libelle: 'Scanner le QR',
+            libelle: 'Scanner QR',
             icone: Icons.qr_code_scanner_rounded,
             couleur: _bleu,
             construire: (_) => const EtudiantSmartPresenceScreen(),
@@ -697,7 +697,7 @@ class MenuPortail {
 
   static final Destination _profSaisieNotes = Destination(
     chemin: '/professeur/notes/saisie',
-    libelle: 'Saisie',
+    libelle: 'Fiche de cotes',
     icone: Icons.edit_note_rounded,
     iconeContour: Icons.edit_note_outlined,
     couleur: _ambre,
@@ -720,7 +720,7 @@ class MenuPortail {
           // rend, muet du côté qui demande et qui corrige.
           Destination(
             chemin: '/professeur/mes-cours/travaux',
-            libelle: 'Travaux & devoirs',
+            libelle: 'Travaux et devoirs',
             icone: Icons.assignment_rounded,
             iconeContour: Icons.assignment_outlined,
             couleur: _vert,
@@ -728,14 +728,14 @@ class MenuPortail {
           ),
           Destination(
             chemin: '/professeur/mes-cours/supports',
-            libelle: 'Supports',
+            libelle: 'Syllabus',
             icone: Icons.folder_rounded,
             couleur: _bleu,
             construire: (_) => const SupportsCoursScreen(),
           ),
           Destination(
             chemin: '/professeur/mes-cours/planning',
-            libelle: 'Planning',
+            libelle: 'Horaire',
             icone: Icons.calendar_month_rounded,
             iconeContour: Icons.calendar_month_outlined,
             couleur: _bleu,
@@ -751,7 +751,7 @@ class MenuPortail {
           // Confier ses cours pendant une absence, sans prêter son compte.
           Destination(
             chemin: '/professeur/delegations',
-            libelle: 'Délégation',
+            libelle: 'Suppléance',
             icone: Icons.people_alt_rounded,
             iconeContour: Icons.people_alt_outlined,
             couleur: _violet,
@@ -768,13 +768,6 @@ class MenuPortail {
         couleur: _violet,
         destinations: [
           _profSmartPresence,
-          Destination(
-            chemin: '/professeur/presences/qrcode',
-            libelle: 'QR imprimable',
-            icone: Icons.qr_code_2_rounded,
-            couleur: _bleu,
-            construire: (_) => const GenererQrScreen(),
-          ),
           Destination(
             chemin: '/professeur/presences/saisie',
             libelle: 'Saisie manuelle',
@@ -803,35 +796,28 @@ class MenuPortail {
     EntreeModule(
       ModuleMenu(
         cle: 'prof-notes',
-        libelle: 'Notes',
+        libelle: 'Cotes',
         icone: Icons.edit_note_rounded,
         couleur: _ambre,
         destinations: [
           _profSaisieNotes,
           Destination(
             chemin: '/professeur/notes/import',
-            libelle: 'Import',
+            libelle: 'Importer des cotes',
             icone: Icons.upload_file_rounded,
             couleur: _bleu,
             construire: (_) => const ImportNotesScreen(),
           ),
           Destination(
             chemin: '/professeur/notes/export',
-            libelle: 'Export',
+            libelle: 'Exporter les cotes',
             icone: Icons.download_rounded,
             couleur: _bleu,
             construire: (_) => const ExportNotesScreen(),
           ),
           Destination(
-            chemin: '/professeur/notes/calculs',
-            libelle: 'Calculs',
-            icone: Icons.calculate_rounded,
-            couleur: _vert,
-            construire: (_) => const CalculsNotesScreen(),
-          ),
-          Destination(
             chemin: '/professeur/notes/historique',
-            libelle: 'Historique',
+            libelle: 'Historique des cotes',
             icone: Icons.history_rounded,
             couleur: _gris,
             construire: (_) => const HistoriqueNotesScreen(),
@@ -862,14 +848,14 @@ class MenuPortail {
           ),
           Destination(
             chemin: '/professeur/evaluations/examens',
-            libelle: 'Examens',
+            libelle: 'Examens programmés',
             icone: Icons.assignment_turned_in_rounded,
             couleur: _rouge,
             construire: (_) => const ExamensScreen(),
           ),
           Destination(
             chemin: '/professeur/evaluations/baremes',
-            libelle: 'Barèmes',
+            libelle: 'Pondération des cotes',
             icone: Icons.balance_rounded,
             couleur: _violet,
             construire: (_) => const BaremesScreen(),
@@ -880,7 +866,7 @@ class MenuPortail {
     EntreeModule(
       ModuleMenu(
         cle: 'prof-encadrement',
-        libelle: 'Encadrement',
+        libelle: 'Direction des travaux',
         icone: Icons.supervisor_account_rounded,
         couleur: _vert,
         destinations: [
@@ -893,14 +879,14 @@ class MenuPortail {
           ),
           Destination(
             chemin: '/professeur/tfc/encadrements',
-            libelle: 'Encadrements',
+            libelle: 'Travaux dirigés',
             icone: Icons.supervisor_account_rounded,
             couleur: _vert,
             construire: (_) => const EncadrementsScreen(),
           ),
           Destination(
             chemin: '/professeur/tfc/suivi',
-            libelle: 'Suivi TFC',
+            libelle: 'Avancement des travaux',
             icone: Icons.trending_up_rounded,
             couleur: _bleu,
             construire: (_) => const SuiviTfcScreen(),
@@ -932,7 +918,7 @@ class MenuPortail {
     EntreeSimple(
       Destination(
         chemin: '/professeur/deliberation',
-        libelle: 'Délibération',
+        libelle: 'Suivi de mes cotes',
         icone: Icons.balance_rounded,
         couleur: _violet,
         construire: (_) => const DeliberationProfesseurScreen(),
@@ -1001,7 +987,7 @@ class MenuPortail {
           ),
           Destination(
             chemin: '/professeur/rapports/notes',
-            libelle: 'Notes',
+            libelle: 'Résultats du cours',
             icone: Icons.bar_chart_rounded,
             couleur: _bleu,
             construire: (_) =>
@@ -1054,7 +1040,7 @@ class MenuPortail {
           ),
           Destination(
             chemin: '/professeur/documents/contrats',
-            libelle: 'Mes contrats',
+            libelle: 'Mes engagements',
             icone: Icons.assignment_ind_rounded,
             couleur: _ambre,
             construire: (_) => const MesContratsScreen(),
