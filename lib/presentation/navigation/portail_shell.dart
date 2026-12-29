@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/utils/sons_notifications.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/services/appel_api.dart';
@@ -322,10 +323,22 @@ class _PortailShellState extends State<PortailShell> {
             ),
       ),
       const _BoutonNotifications(),
-      IconButton(
-        icon: const Icon(Icons.logout_rounded),
-        tooltip: 'Déconnexion',
-        onPressed: _confirmerDeconnexion,
+      PopupMenuButton<Object>(
+        tooltip: 'Son et déconnexion',
+        onSelected: (choix) => choix is SonGenuc
+            ? SonsNotifications.regler(
+                choix, !SonsNotifications.actifs[choix]!.value)
+            : _confirmerDeconnexion(),
+        itemBuilder: (_) => [
+          for (final s in SonGenuc.values)
+            CheckedPopupMenuItem(
+              value: s,
+              checked: SonsNotifications.actifs[s]!.value,
+              child: Text('Son : ${s.libelle.toLowerCase()}'),
+            ),
+          const PopupMenuDivider(),
+          const PopupMenuItem(value: 'quitter', child: Text('Déconnexion')),
+        ],
       ),
     ];
   }

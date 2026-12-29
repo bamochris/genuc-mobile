@@ -6,6 +6,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'sons_notifications.dart';
+
 /// M1 : Service de notifications push via Firebase Cloud Messaging.
 ///
 /// Le mobile n'avait aucun mécanisme de notification push — l'étudiant devait
@@ -112,6 +114,7 @@ class FCMService {
         }
       },
     );
+    await SonsNotifications.initialiser();
   }
 
   Future<void> _registerToken(String token) async {
@@ -142,6 +145,7 @@ class FCMService {
       title: notification.title ?? 'GENUC',
       body: notification.body ?? '',
       payload: jsonEncode(message.data),
+      canal: SonsNotifications.canalPour(notification.android?.channelId),
     );
   }
 
@@ -153,7 +157,8 @@ class FCMService {
   void _handleNotificationPayload(String payload) {
     try {
       final data = jsonDecode(payload) as Map<String, dynamic>;
-      final route = data['route'] as String?;
+      // Le serveur nomme ce champ `lienAction` (PushNotificationService).
+      final route = (data['lienAction'] ?? data['route']) as String?;
 
       if (route != null && onNotificationTap != null) {
         onNotificationTap!(route);
@@ -167,16 +172,18 @@ class FCMService {
     required String title,
     required String body,
     String? payload,
+    required AndroidNotificationChannel canal,
   }) async {
-    const androidDetails = AndroidNotificationDetails(
-      'genuc_notifications',
-      'Notifications GENUC',
-      channelDescription: 'Notifications de la plateforme GENUC',
+    final androidDetails = AndroidNotificationDetails(
+      canal.id,
+      canal.name,
+      playSound: canal.playSound,
+      sound: canal.sound,
       importance: Importance.high,
       priority: Priority.high,
       icon: '@mipmap/ic_launcher',
     );
-    const details = NotificationDetails(
+    final details = NotificationDetails(
       android: androidDetails,
     );
 

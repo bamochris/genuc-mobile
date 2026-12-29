@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sons nommés seulement depuis Dart : sans cette ligne, la version release les retire. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/genuc_notification,@raw/genuc_message" />
