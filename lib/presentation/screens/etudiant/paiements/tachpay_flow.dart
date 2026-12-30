@@ -23,6 +23,7 @@ import '../../../../data/services/tachpay_service.dart';
 import '../../../../data/services/recu_historique_service.dart';
 import '../../../../core/utils/dio_client.dart';
 import 'pdf_viewer_screen.dart';
+import 'dettes_anterieures.dart';
 import 'mes_recus_screen.dart';
 
 /// Point d'entrée du flux — pousse les 3 écrans en séquence.
@@ -51,7 +52,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
 
   CheckoutContext? _ctx;
   MoyensPaiement _moyens = const MoyensPaiement.aucun();
-  final Set<int> _coches = {};
+  Set<int> _coches = {};
   bool _chargement = true;
   String? _erreur;
 
@@ -80,9 +81,9 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
       if (!mounted) return;
       setState(() {
         _ctx = ctx;
-        // Tout cocher par défaut : l'étudiant paie d'ordinaire la totalité ;
-        // décocher reste possible en un tap.
-        _coches.addAll(ctx.frais.map((f) => f.affectationId));
+        // L'étudiant paie d'ordinaire la totalité ; décocher reste possible en
+        // un tap.
+        _coches = selectionInitiale(ctx.frais);
         _moyens = moyens;
         _chargement = false;
       });
@@ -95,12 +96,9 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
     }
   }
 
-  double get _totalSelectionne {
-    if (_ctx == null) return 0;
-    return _ctx!.frais
-        .where((f) => _coches.contains(f.affectationId))
-        .fold(0, (somme, f) => somme + f.reste);
-  }
+  String get _totalSelectionne => formatTotaux(_ctx!.frais
+      .where((f) => _coches.contains(f.affectationId))
+      .map((f) => (f.reste, f.devise)));
 
   Future<void> _ouvrirPaiement() async {
     final reference = await Navigator.of(context).push<String>(
@@ -196,7 +194,8 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
             ])),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text('Total dû', style: TextStyle(fontSize: 14, color: texteSecondaire)),
-              Text(formatMontant(ctx.total),
+              Text(formatTotaux(ctx.frais.map((f) => (f.reste, f.devise)), separateur: '\n'),
+                  textAlign: TextAlign.end,
                   style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 15,
@@ -216,6 +215,10 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
               Padding(padding: EdgeInsets.only(left: 4, bottom: 8),
                 child: Text('Sélectionnez les frais à payer',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: textePrincipal))),
+              if (ctx.devisesMultiples)
+                Padding(padding: const EdgeInsets.only(left: 4, bottom: 10),
+                  child: Text('Vos frais sont en plusieurs devises : faites un paiement par devise.',
+                      style: TextStyle(fontSize: 14, color: texteSecondaire))),
               ...ctx.frais.map((f) => _carteFrais(f, fondCarte, textePrincipal, texteSecondaire, bordureCarte)),
 
               if (ctx.frais.isEmpty)
@@ -229,6 +232,11 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
               // ici, et rien sur les six autres — ce qui se lit comme une panne.
               if (ctx.nonPayables.isNotEmpty)
                 _blocNonPayables(ctx, fondCarte, textePrincipal, texteSecondaire, bordureCarte),
+
+              if (ctx.dettesAnterieures.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                DettesAnterieures(dettes: ctx.dettesAnterieures),
+              ],
               ],
             ),
           ),
@@ -238,7 +246,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
           color: fondCarte,
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Row(children: [
-            Expanded(child: Text('Sélection : ${formatMontant(_totalSelectionne)}',
+            Expanded(child: Text('Sélection : $_totalSelectionne',
                 style: TextStyle(fontWeight: FontWeight.w700, color: textePrincipal))),
             ElevatedButton(
               onPressed: _coches.isEmpty ? null : _ouvrirPaiement,
@@ -263,7 +271,6 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
   /// montrer sans dire pourquoi les ferait passer pour un défaut de l'appli.
   Widget _blocNonPayables(CheckoutContext ctx, Color fondCarte, Color textePrincipal,
       Color texteSecondaire, Color bordureCarte) {
-    final total = ctx.nonPayables.fold<double>(0, (s, f) => s + f.reste);
     return Container(
       margin: const EdgeInsets.only(top: 18),
       padding: const EdgeInsets.all(14),
@@ -278,7 +285,8 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
           const SizedBox(width: 8),
           Expanded(child: Text('${ctx.nonPayables.length} frais à régler à la caisse',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: textePrincipal))),
-          Text(formatMontant(total),
+          Text(formatTotaux(ctx.nonPayables.map((f) => (f.reste, f.devise)), separateur: '\n'),
+              textAlign: TextAlign.end,
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: texteSecondaire)),
         ]),
         const SizedBox(height: 4),
@@ -292,7 +300,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
             Row(children: [
               Expanded(child: Text(f.libelle,
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: textePrincipal))),
-              Text(formatMontant(f.reste),
+              Text(formatMontant(f.reste, f.devise),
                   style: TextStyle(fontSize: 14, color: textePrincipal)),
             ]),
             Padding(padding: const EdgeInsets.only(top: 2),
@@ -309,7 +317,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
     final coche = _coches.contains(f.affectationId);
     final estSombre = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
-      onTap: () => setState(() => coche ? _coches.remove(f.affectationId) : _coches.add(f.affectationId)),
+      onTap: () => setState(() => _coches = basculerFrais(_ctx!.frais, _coches, f)),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
@@ -335,7 +343,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
                 child: Text('Échéance ${f.dateEcheance}',
                     style: TextStyle(fontSize: 14, color: texteSecondaire))),
           ])),
-          Text(formatMontant(f.reste), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: textePrincipal)),
+          Text(formatMontant(f.reste, f.devise), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: textePrincipal)),
         ]),
       ),
     );
@@ -348,7 +356,9 @@ class TachPayEcranPaiement extends StatefulWidget {
   final TachPayService service;
   final CheckoutContext contexte;
   final List<int> affectationIds;
-  final double total;
+
+  /// Montant à payer, déjà écrit avec sa devise.
+  final String total;
   final MoyensPaiement moyens;
 
   const TachPayEcranPaiement({
@@ -551,7 +561,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
             child: Column(children: [
               const Text('Total à payer', style: TextStyle(color: Colors.white70, fontSize: 14)),
               const SizedBox(height: 4),
-              Text(formatMontant(widget.total),
+              Text(widget.total,
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 28)),
             ]),
           ),
@@ -877,6 +887,7 @@ class _TachPayEcranConfirmationState extends State<TachPayEcranConfirmation> {
       await RecuHistoriqueService.ajouter(RecuHistorique(
         numero: bon.numero,
         montant: bon.montant,
+        devise: bon.devise,
         dateGeneration: bon.dateGeneration,
         type: widget.estBonDeCaisse ? 'bon' : 'recu',
         referencePaiement: widget.reference,
@@ -983,7 +994,7 @@ class _TachPayEcranConfirmationState extends State<TachPayEcranConfirmation> {
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFB71C1C), size: 30),
                         title: Text('Bon ${bon.numero}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text(formatMontant(bon.montant)),
+                        subtitle: Text(formatMontant(bon.montant, bon.devise)),
                         trailing: _telechargement
                             ? const SizedBox(width: 20, height: 20,
                                 child: CircularProgressIndicator(strokeWidth: 2))

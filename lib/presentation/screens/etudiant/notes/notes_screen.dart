@@ -4,10 +4,13 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../data/models/etudiant/note.dart';
+import '../../../../data/services/appel_api.dart';
+import '../../../../data/services/etudiant_academique_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../widgets/etat_widgets.dart';
 import '../../../widgets/portail_widgets.dart';
+import '../resultats/resultats_screens.dart' show libelleDecision;
 import 'releve_screen.dart';
 
 /// Écran Notes et Résultats de l'étudiant.
@@ -23,6 +26,13 @@ class NotesScreen extends StatefulWidget {
 }
 
 class _NotesScreenState extends State<NotesScreen> {
+  List<String> _annees = const [];
+
+  /// Année choisie ; `null` tant que l'étudiant n'a rien choisi : le serveur
+  /// rend alors l'année en cours.
+  String? _annee;
+  List<Fiche> _parcours = const [];
+
   @override
   void initState() {
     super.initState();
@@ -31,15 +41,35 @@ class _NotesScreenState extends State<NotesScreen> {
 
   Future<void> _charger() async {
     final studentProvider = context.read<StudentProvider>();
+    final service = context.read<EtudiantAcademiqueService>();
     final inscriptionId = context.read<AuthProvider>().user?.inscriptionId;
-    if (inscriptionId != null && inscriptionId.isNotEmpty) {
-      await studentProvider.loadNotes(inscriptionId);
-    }
+    if (inscriptionId == null || inscriptionId.isEmpty) return;
+
+    // Le choix d'année, la mention et la décision complètent les notes : leur
+    // échec ne doit pas les cacher.
+    final (_, annees, parcours) = await (
+      studentProvider.loadNotes(inscriptionId, annee: _annee),
+      service.anneesDisponibles(inscriptionId).catchError((_) => <String>[]),
+      service.parcours(inscriptionId).catchError((_) => const Fiche({})),
+    ).wait;
+    if (!mounted) return;
+    setState(() {
+      _annees = annees;
+      _parcours = parcours.liste('parcours');
+    });
+  }
+
+  void _choisirAnnee(String? annee) {
+    if (annee == null) return;
+    setState(() => _annee = annee);
+    _charger();
   }
 
   @override
   Widget build(BuildContext context) {
     final studentProvider = context.watch<StudentProvider>();
+    final resultat = studentProvider.notesResultat;
+    final annee = _annee ?? resultat?.anneeAcademique ?? '';
 
     return PagePortail(
       titre: 'Mes résultats',
@@ -62,7 +92,23 @@ class _NotesScreenState extends State<NotesScreen> {
                   onRetry: _charger,
                 )
               : _ContenuNotes(
-                  resultat: studentProvider.notesResultat,
+                  resultat: resultat,
+                  // Une année sans cote détaillée (en cours, ou ancienne)
+                  // doit quand même figurer dans la liste.
+                  annees: {
+                    if (annee.isNotEmpty) annee,
+                    ..._annees,
+                    for (final p in _parcours)
+                      if (p.texte('anneeAcademique').isNotEmpty)
+                        p.texte('anneeAcademique'),
+                  }.toList()
+                    ..sort((a, b) => b.compareTo(a)),
+                  annee: annee.isEmpty ? null : annee,
+                  deliberation: _parcours
+                          .where((p) => p.texte('anneeAcademique') == annee)
+                          .lastOrNull ??
+                      const Fiche({}),
+                  onAnnee: _choisirAnnee,
                   onRetry: _charger,
                 ),
     );
@@ -71,137 +117,117 @@ class _NotesScreenState extends State<NotesScreen> {
 
 class _ContenuNotes extends StatelessWidget {
   final NotesResultat? resultat;
+  final List<String> annees;
+  final String? annee;
+
+  /// Délibération publiée de l'année affichée ; vide s'il n'y en a pas.
+  final Fiche deliberation;
+  final ValueChanged<String?> onAnnee;
   final Future<void> Function() onRetry;
 
-  const _ContenuNotes({required this.resultat, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    if (resultat?.estRetenu == true) {
-      // Frais impayés : le serveur retient les notes (402) et dit ce qui
-      // reste dû. « Aucune note publiée » aurait menti sur la cause.
-      return EtatVide(
-        icon: Icons.lock_rounded,
-        titre: 'Résultats retenus',
-        message: resultat!.retenue,
-      );
-    }
-    if (resultat == null || resultat!.notes.isEmpty) {
-      return const EtatVide(
-        icon: Icons.assessment_rounded,
-        titre: 'Aucune note publiée',
-        message:
-            'Vos résultats apparaîtront ici une fois publiés par vos professeurs.',
-      );
-    }
-
-    final notes = resultat!.notes;
-
-    return RefreshIndicator(
-      onRefresh: onRetry,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _ResumeResultats(resultat: resultat!),
-          const SizedBox(height: 16),
-          Text(
-            'Détail des résultats',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          const SizedBox(height: 12),
-          ...notes.map(
-            (n) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _NoteTile(note: n),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ResumeResultats extends StatelessWidget {
-  final NotesResultat resultat;
-
-  const _ResumeResultats({required this.resultat});
-
-  @override
-  Widget build(BuildContext context) {
-    final moyenne = resultat.moyenneGenerale;
-    final reussie = resultat.estReussi;
-
-    return Row(
-      children: [
-        Expanded(
-          child: _StatCard(
-            icon: Icons.school_rounded,
-            label: 'Moyenne générale',
-            value: moyenne.toStringAsFixed(2),
-            couleur: reussie ? AppTheme.success : AppTheme.error,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _StatCard(
-            icon: Icons.workspace_premium_rounded,
-            label: 'Crédits validés',
-            value: '${resultat.creditsValides}',
-            couleur: AppTheme.primary,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color couleur;
-
-  const _StatCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.couleur,
+  const _ContenuNotes({
+    required this.resultat,
+    required this.annees,
+    required this.annee,
+    required this.deliberation,
+    required this.onAnnee,
+    required this.onRetry,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: AppTheme.borderOf(context)),
-      ),
-      child: Column(
+    return RefreshIndicator(
+      onRefresh: onRetry,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          Icon(icon, color: couleur, size: 28),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: couleur,
-                  fontWeight: FontWeight.w700,
+          if (annees.length > 1)
+            BarreFiltres(
+              filtres: [
+                FiltreDeroulant<String>(
+                  libelle: 'Année académique',
+                  valeur: annee,
+                  options: [
+                    for (final a in annees)
+                      DropdownMenuItem(value: a, child: Text(a)),
+                  ],
+                  onChange: onAnnee,
                 ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppTheme.textSecondaryOf(context),
-                  fontSize: 14,
-                ),
-          ),
+              ],
+            ),
+          ..._corps(context),
         ],
       ),
     );
+  }
+
+  List<Widget> _corps(BuildContext context) {
+    if (resultat?.estRetenu == true) {
+      // Frais impayés : le serveur retient les notes (402) et dit ce qui
+      // reste dû. « Aucune note publiée » aurait menti sur la cause.
+      return [
+        EtatVide(
+          icon: Icons.lock_rounded,
+          titre: 'Résultats retenus',
+          message: resultat!.retenue,
+        ),
+      ];
+    }
+    final notes = resultat?.notes ?? const <Note>[];
+    if (notes.isEmpty && deliberation.donnees.isEmpty) {
+      return const [
+        EtatVide(
+          icon: Icons.assessment_rounded,
+          titre: 'Aucune note publiée',
+          message:
+              'Vos résultats apparaîtront ici une fois publiés par vos professeurs.',
+        ),
+      ];
+    }
+
+    final decision = deliberation.texte('decision');
+    final mention = deliberation.texteOuNul('mention');
+    final moyenne = notes.isEmpty
+        ? deliberation.decimalOuNul('moyenne')
+        : resultat!.moyenneGenerale;
+    final credits = notes.isEmpty
+        ? deliberation.entier('creditsValides')
+        : resultat!.creditsValides;
+
+    return [
+      RangeeKpi(
+        tuiles: [
+          TuileKpi(
+            libelle: 'Moyenne générale',
+            valeur: moyenne == null
+                ? '–'
+                : '${moyenne.toStringAsFixed(2).replaceAll('.', ',')} / 20',
+          ),
+          TuileKpi(libelle: 'Crédits validés', valeur: '$credits'),
+          if (mention != null)
+            TuileKpi(libelle: 'Mention', valeur: libelleMention(mention)),
+          if (decision.isNotEmpty)
+            TuileKpi(
+              libelle: 'Décision du jury',
+              valeur: libelleDecision(decision).$1,
+            ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      const EnteteSection(titre: 'Détail des résultats'),
+      if (notes.isEmpty)
+        const Text(
+          'Le détail des cotes de cette année n\'est pas disponible ici. '
+          'Demandez votre relevé de cotes.',
+          style: TextStyle(fontSize: 15),
+        ),
+      for (final n in notes)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _NoteTile(note: n),
+        ),
+    ];
   }
 }
 
@@ -260,7 +286,7 @@ class _NoteTile extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                   ),
-                  if (note.mention != null && note.mention != '–')
+                  if (note.mention != null && !const {'–', '—'}.contains(note.mention))
                     PillBadge(
                       label: libelleMention(note.mention),
                       color: couleur,

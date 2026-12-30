@@ -11,8 +11,7 @@ import '../../../widgets/portail_widgets.dart';
 import '../profil/edit_profil_screen.dart';
 import '../profil/security_settings_screen.dart';
 
-/// Paramètres du compte étudiant : coordonnées, préférences de notification,
-/// apparence, et accès aux deux écrans qui existaient déjà (profil, sécurité).
+/// Paramètres du compte étudiant : coordonnées, apparence, et accès aux deux écrans qui existaient déjà (profil, sécurité).
 ///
 /// Transposition de `etudiant/parametres/ParametresEtudiant.jsx`. Le
 /// changement de mot de passe et la double authentification ne sont pas
@@ -30,10 +29,6 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
   final _telephone = TextEditingController();
   final _adresse = TextEditingController();
 
-  bool _notifications = true;
-  bool _rappels = true;
-  bool _newsletter = false;
-  String _langue = 'fr';
 
   bool _chargement = true;
   bool _enregistrement = false;
@@ -61,7 +56,7 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
     if (_inscriptionId.isEmpty) {
       setState(() {
         _chargement = false;
-        _erreur = 'Aucune inscription active : préférences indisponibles.';
+        _erreur = 'Aucune inscription active : coordonnées indisponibles.';
       });
       return;
     }
@@ -80,12 +75,6 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
       setState(() {
         _telephone.text = prefs.texte('telephone');
         _adresse.text = prefs.texte('adresse');
-        // Valeurs par défaut alignées sur le web : notifications et rappels
-        // actifs, lettre d'information non.
-        _notifications = prefs.booleen('notifications', defaut: true);
-        _rappels = prefs.booleen('rappels', defaut: true);
-        _newsletter = prefs.booleen('newsletter');
-        _langue = prefs.texte('langue', defaut: 'fr');
         _chargement = false;
       });
     } on ApiException catch (e) {
@@ -103,7 +92,7 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
 
     return PagePortail(
       titre: 'Paramètres',
-      sousTitre: 'Compte, notifications et apparence',
+      sousTitre: 'Compte et apparence',
       onRafraichir: _charger,
       corps: EtatRequete(
         chargement: _chargement,
@@ -145,37 +134,6 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
             ),
             const SizedBox(height: 20),
 
-            // ─── Notifications ───
-            const EnteteSection(
-              titre: 'Notifications',
-            ),
-            CartePortail(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Column(
-                children: [
-                  SwitchListTile(
-                    value: _notifications,
-                    title: const Text('Notifications de l\'application'),
-                    subtitle: const Text('Notes publiées, messages, décisions'),
-                    onChanged: (v) => setState(() => _notifications = v),
-                  ),
-                  SwitchListTile(
-                    value: _rappels,
-                    title: const Text('Rappels'),
-                    subtitle: const Text('Échéances de travaux et de paiement'),
-                    onChanged: (v) => setState(() => _rappels = v),
-                  ),
-                  SwitchListTile(
-                    value: _newsletter,
-                    title: const Text('Lettre d\'information'),
-                    subtitle: const Text('Actualités de l\'établissement'),
-                    onChanged: (v) => setState(() => _newsletter = v),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
             // ─── Apparence ───
             const EnteteSection(
               titre: 'Apparence',
@@ -211,16 +169,6 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
                     showSelectedIcon: false,
                     onSelectionChanged: (choix) =>
                         themeProvider.setThemeMode(choix.first),
-                  ),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    initialValue: _langue,
-                    decoration: const InputDecoration(labelText: 'Langue'),
-                    items: const [
-                      DropdownMenuItem(value: 'fr', child: Text('Français')),
-                      DropdownMenuItem(value: 'en', child: Text('English')),
-                    ],
-                    onChanged: (v) => setState(() => _langue = v ?? 'fr'),
                   ),
                 ],
               ),
@@ -275,7 +223,7 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
                     )
                   : const Icon(Icons.save_rounded),
               label: Text(
-                _enregistrement ? 'Enregistrement…' : 'Enregistrer mes préférences',
+                _enregistrement ? 'Enregistrement…' : 'Enregistrer mes coordonnées',
               ),
             ),
           ],
@@ -292,15 +240,11 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
         {
           'telephone': _telephone.text.trim(),
           'adresse': _adresse.text.trim(),
-          'notifications': _notifications,
-          'rappels': _rappels,
-          'newsletter': _newsletter,
-          'langue': _langue,
         },
       );
       if (!mounted) return;
       setState(() {
-        _message = 'Préférences enregistrées.';
+        _message = 'Coordonnées enregistrées.';
         _messageSucces = true;
       });
     } catch (e) {

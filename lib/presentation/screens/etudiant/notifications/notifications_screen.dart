@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/models/notifications/notification.dart';
+import '../../../config/lien_notification.dart';
+import '../../../navigation/portail_shell.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../widgets/etat_widgets.dart';
 import '../../../widgets/genuc_scaffold.dart';
@@ -14,7 +17,11 @@ import '../../../widgets/portail_widgets.dart';
 /// (INFO, SUCCES, ATTENTION, URGENT, RAPPEL), marquage lu individuel ou
 /// global. S'appuie sur [NotificationProvider], déjà alimenté au démarrage.
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  /// Ouvre une destination du portail. Fourni quand l'écran est posé
+  /// PAR-DESSUS le portail (la cloche), où `PortailScope` n'est plus visible.
+  final void Function(String chemin)? ouvrir;
+
+  const NotificationsScreen({super.key, this.ouvrir});
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -35,9 +42,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
   }
 
+  void _ouvrir(NotificationItem n, String chemin) {
+    if (!n.lue) context.read<NotificationProvider>().markAsRead(n.id);
+    final ouvrir = widget.ouvrir;
+    if (ouvrir == null) return PortailScope.naviguer(context, chemin);
+    Navigator.of(context).pop();
+    ouvrir(chemin);
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<NotificationProvider>();
+    final role = context.watch<AuthProvider>().user?.role;
 
     final toutes = provider.notifications;
     final filtrees = _filtreType == null
@@ -89,6 +105,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             child: _NotificationTile(
                               notification: n,
                               onMarquerLue: () => provider.markAsRead(n.id),
+                              onOuvrir: switch (
+                                  destinationNotification(n.lienAction, role)) {
+                                final chemin? => () => _ouvrir(n, chemin),
+                                null => null,
+                              },
                             ),
                           ),
                         ),
@@ -171,10 +192,12 @@ class _BarreFiltre extends StatelessWidget {
 class _NotificationTile extends StatelessWidget {
   final NotificationItem notification;
   final VoidCallback onMarquerLue;
+  final VoidCallback? onOuvrir;
 
   const _NotificationTile({
     required this.notification,
     required this.onMarquerLue,
+    this.onOuvrir,
   });
 
   Color _couleur() {
@@ -249,6 +272,13 @@ class _NotificationTile extends StatelessWidget {
                         fontSize: 14,
                       ),
                 ),
+                if (onOuvrir != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: onOuvrir,
+                    child: const Text('Ouvrir'),
+                  ),
+                ],
               ],
             ),
           ),

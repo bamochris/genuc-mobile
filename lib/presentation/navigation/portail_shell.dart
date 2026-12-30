@@ -108,7 +108,10 @@ class PortailScope extends InheritedWidget {
 class PortailShell extends StatefulWidget {
   final User user;
 
-  const PortailShell({super.key, required this.user});
+  /// Destination ouverte d'emblée : la page d'une notification touchée.
+  final String? depart;
+
+  const PortailShell({super.key, required this.user, this.depart});
 
   @override
   State<PortailShell> createState() => _PortailShellState();
@@ -119,7 +122,10 @@ class _PortailShellState extends State<PortailShell> {
 
   /// Historique interne au portail : le bouton retour du système y recule
   /// avant de quitter l'application, comme le fait le navigateur sur le web.
-  late List<String> _pile = [MenuPortail.accueil(_role)];
+  late List<String> _pile = {
+    MenuPortail.accueil(_role),
+    ?widget.depart,
+  }.toList();
 
   /// Modules ouverts par l'établissement. Vide = tout est actif.
   Map<String, bool> _modules = const {};
@@ -304,7 +310,7 @@ class _PortailShellState extends State<PortailShell> {
           compte:
               context.select<NotificationProvider, int>((p) => p.unreadCount),
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+            MaterialPageRoute(builder: (_) => NotificationsScreen(ouvrir: _ouvrir)),
           ),
         ),
       ),

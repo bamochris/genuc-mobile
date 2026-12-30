@@ -44,7 +44,7 @@ void main() {
       }));
 
       final ctx = await service.checkoutContext();
-      expect(ctx.total, 850.0, reason: 'le compte (3) ne doit jamais passer pour un montant');
+      expect(ctx.totalDu, '850,00 USD', reason: 'le compte (3) ne doit jamais passer pour un montant');
       expect(ctx.frais.length, 3);
     });
 
@@ -61,7 +61,7 @@ void main() {
       }));
 
       final ctx = await service.checkoutContext();
-      expect(ctx.total, 500.0);
+      expect(ctx.totalDu, '500,00 USD');
     });
   });
 
@@ -113,10 +113,10 @@ void main() {
           service: _service(_Faux(const {})),
           contexte: CheckoutContext(
             inscriptionId: 7, matricule: 'HEC001', nomComplet: 'Jean Kabeya',
-            universiteId: '42', universiteNom: 'HEC', frais: const [], total: 850,
+            universiteId: '42', universiteNom: 'HEC', frais: const [],
           ),
           affectationIds: const [1, 2],
-          total: 850,
+          total: '850,00 USD',
           moyens: moyens,
         );
 
@@ -165,10 +165,10 @@ void main() {
           contexte: CheckoutContext(
             inscriptionId: 7, matricule: 'HEC001', nomComplet: 'Jean Kabeya',
             telephone: '0990000000',
-            universiteId: '42', universiteNom: 'HEC', frais: const [], total: 850,
+            universiteId: '42', universiteNom: 'HEC', frais: const [],
           ),
           affectationIds: const [1, 2],
-          total: 850,
+          total: '850,00 USD',
           moyens: const MoyensPaiement(
             operateurs: [], configure: true, paiementEnLigneActif: false, canauxEnLigne: []),
         ),
@@ -239,7 +239,7 @@ void main() {
       expect(ctx.nonPayables.first.motif, contains('année académique'));
       // Le total à payer ne compte QUE ce qui est payable : additionner les
       // écartés ferait promettre un règlement que le serveur refusera.
-      expect(ctx.total, 300.0);
+      expect(ctx.totalDu, '300,00 USD');
     });
 
     test('absence de la clé = aucun écarté, pas une erreur', () async {

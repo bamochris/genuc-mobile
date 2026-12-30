@@ -33,6 +33,7 @@ class ServeurSimule implements HttpClientAdapter {
       {
         'id': retard ? 2 : 1,
         'libelle': 'Minerval, 2e tranche',
+        'devise': retard ? 'CDF' : 'USD',
         'montant': 180,
         'montantPaye': 60,
         'reste': 120,
@@ -41,6 +42,31 @@ class ServeurSimule implements HttpClientAdapter {
         'statut': 'PARTIEL',
       },
   ];
+
+  static const _dettesAnterieures = [
+    {
+      'id': 5,
+      'anneeAcademique': '2025-2026',
+      'promotion': 'L1',
+      'fraisLibelle': 'Frais académiques',
+      'devise': 'USD',
+      'reste': 75,
+    },
+  ];
+
+  static const _demande = {
+    'id': 12,
+    'numeroDemande': 'DA-12',
+    'typeDemande': 'CHANGEMENT_FILIERE',
+    'statut': 'EN_AVIS_DEPARTEMENT',
+    'motif': 'Nouvelle orientation',
+    'creeLe': '2026-12-01T10:00:00',
+    'filiereActuelleNom': 'Droit',
+    'filiereSouhaiteeNom': 'Informatique',
+    'avisAppariteur': 'FAVORABLE',
+    'commentaireAppariteur': 'Dossier complet',
+    'dateAvisAppariteur': '2026-12-03T10:00:00',
+  };
 
   /// Routes dont la FORME compte, parce qu'un modèle typé les analyse.
   ///
@@ -58,7 +84,93 @@ class ServeurSimule implements HttpClientAdapter {
         'totalReste': 180,
         'pourcentage': 60,
         'dettes': _dettes,
+        'parDevise': {
+          'USD': {'attendu': 180, 'paye': 60, 'reste': 120},
+          'CDF': {'attendu': 180, 'paye': 60, 'reste': 120},
+        },
+        'dettesAnterieures': _dettesAnterieures,
       }
+    ),
+    (
+      RegExp(r'/api/tachpay/etudiant/checkout-context'),
+      {
+        'data': {
+          'inscriptionId': 1,
+          'matricule': 'HEC001',
+          'nom': 'Kabeya',
+          'prenom': 'Jean',
+        },
+        'montantTotal': 240,
+        'frais': _dettes,
+        'fraisNonPayables': [
+          {
+            'id': 9,
+            'libelle': 'Laboratoire',
+            'reste': 5000,
+            'devise': 'CDF',
+            'motif': 'Ce frais se paie à la caisse.',
+          },
+        ],
+        'dettesAnterieures': _dettesAnterieures,
+      }
+    ),
+    (
+      RegExp(r'/api/etudiant/portal/[^/]+/annees-disponibles'),
+      ['2026-2027', '2025-2026']
+    ),
+    (
+      RegExp(r'/api/etudiant/portal/[^/]+/parcours'),
+      {
+        'parcours': [
+          {
+            'anneeAcademique': '2025-2026',
+            'moyenne': 13.4,
+            'creditsValides': 60,
+            'mention': 'SATISFACTION',
+            'decision': 'ADMIS',
+          },
+        ],
+        'stats': <String, dynamic>{},
+      }
+    ),
+    (
+      RegExp(r'/api/etudiant/portal/[^/]+/cours/[^/]+$'),
+      {
+        'cours': {'id': 1, 'code': 'INF201', 'titre': 'Bases de données'},
+        'progression': 0,
+        'lecons': [
+          {
+            'id': 1,
+            'titre': 'Le modèle relationnel',
+            'type': 'TEXTE',
+            'ordre': 1,
+            'contenuHtml':
+                '<h2>Relation</h2><p>Une <b>table</b> de lignes.</p>',
+          },
+          {'id': 2, 'titre': 'Exercices', 'type': 'DOCUMENT', 'ordre': 2},
+        ],
+      }
+    ),
+    (RegExp(r'/api/auth/mes-photos'), {'photoPasseport': null}),
+    (
+      RegExp(r'/api/demandes-academiques/\d+/pieces-jointes'),
+      [
+        {'id': 1, 'nomFichier': 'lettre.pdf', 'urlFichier': '/uploads/x.pdf'},
+      ]
+    ),
+    (RegExp(r'/api/demandes-academiques/\d+$'), _demande),
+    (
+      RegExp(r'/api/demandes-academiques/mes-demandes'),
+      [
+        _demande,
+        {
+          ..._demande,
+          'id': 13,
+          'numeroDemande': 'DA-13',
+          'typeDemande': 'CHANGEMENT_VACATION',
+          'statut': 'SOUMISE',
+        },
+      ]
     ),
     (RegExp(r'/api/etudiant/frais/a-payer'), _dettes),
     (

@@ -7,6 +7,7 @@ import '../../core/errors/api_exception.dart';
 import '../../domain/entities/user.dart';
 import '../../core/utils/fichiers.dart';
 import 'appel_api.dart';
+import 'fichiers_prives.dart';
 
 /// Toutes les routes du portail étudiant hors dashboard / profil / cours /
 /// notes / frais (couverts par `EtudiantService`).
@@ -433,7 +434,44 @@ class EtudiantAcademiqueService extends ServiceApi {
         contexte: 'Votre carte étudiant n\'a pas pu être chargée.',
       );
 
+  /// Image de la carte, identique au PDF.
+  Future<List<int>> apercuCarte(String inscriptionId) =>
+      octetsDe('${ApiEndpoints.carteEtudiantDe(inscriptionId)}/apercu');
+
+  Future<List<int>> cartePdf(String inscriptionId) => octetsDe(
+        ApiEndpoints.carteEtudiantDe(inscriptionId),
+        contexte: 'Votre carte n\'a pas pu être téléchargée.',
+      );
+
+  /// Photo passeport déposée, ou `null`.
+  Future<List<int>?> photoPasseport() async {
+    final photos = await ficheDe(ApiEndpoints.mesPhotos);
+    final chemin = photos.texte('photoPasseport');
+    return chemin.isEmpty ? null : octetsDe(cheminApiFichier(chemin));
+  }
+
+  /// Le serveur contrôle l'image et dit pourquoi il la refuse.
+  Future<void> deposerPhotoPasseport(String chemin, String nom) async =>
+      poster(
+        ApiEndpoints.photo,
+        parametres: {'type': 'passeport'},
+        corps: FormData.fromMap({
+          'fichier': await MultipartFile.fromFile(chemin, filename: nom),
+        }),
+        contexte: 'La photo n\'a pas pu être enregistrée.',
+      );
+
   // ─── Démarches académiques ─────────────────────────────────
+
+  Future<Fiche> demande(String id) => ficheDe(
+        ApiEndpoints.demande(id),
+        contexte: 'Cette demande n\'a pas pu être chargée.',
+      );
+
+  Future<List<Fiche>> piecesDemande(String id) => listeDe(
+        ApiEndpoints.demandePiecesJointes(id),
+        contexte: 'Les pièces jointes n\'ont pas pu être chargées.',
+      );
 
   Future<List<Fiche>> mesDemandes() => listeDe(
         ApiEndpoints.mesDemandesAcademiques,

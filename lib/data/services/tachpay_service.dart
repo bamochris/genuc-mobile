@@ -19,6 +19,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../core/constants/api_endpoints.dart';
+import '../../core/utils/formatters.dart';
+import '../models/etudiant/paiement.dart' show DetteAnterieure;
 import 'appel_api.dart' show deballerReponse;
 
 
@@ -41,6 +43,7 @@ class FraisDu {
   final double montant;
   final double reste;
   final String? dateEcheance;
+  final String devise;
 
   FraisDu({
     required this.affectationId,
@@ -48,6 +51,7 @@ class FraisDu {
     required this.montant,
     required this.reste,
     this.dateEcheance,
+    this.devise = '',
   });
 
   factory FraisDu.fromJson(Map<String, dynamic> j) => FraisDu(
@@ -59,6 +63,7 @@ class FraisDu {
         montant: _reel(j['montant']),
         reste: _reel(j['reste'] ?? j['montantReste'] ?? j['montant']),
         dateEcheance: j['dateEcheance']?.toString() ?? j['dateLimite']?.toString(),
+        devise: j['devise']?.toString() ?? '',
       );
 
   static int _entier(Object? v) =>
@@ -81,12 +86,14 @@ class FraisNonPayable {
   final int affectationId;
   final String libelle;
   final double reste;
+  final String devise;
   final String motif;
 
   FraisNonPayable({
     required this.affectationId,
     required this.libelle,
     required this.reste,
+    this.devise = '',
     required this.motif,
   });
 
@@ -94,6 +101,7 @@ class FraisNonPayable {
         affectationId: FraisDu._entier(j['id'] ?? j['affectationId']),
         libelle: (j['libelle'] ?? 'Frais').toString(),
         reste: FraisDu._reel(j['reste'] ?? j['montant']),
+        devise: j['devise']?.toString() ?? '',
         motif: (j['motif'] ?? 'Ce frais ne peut pas être réglé ici.').toString(),
       );
 }
@@ -107,8 +115,8 @@ class CheckoutContext {
   final String universiteId;
   final String universiteNom;
   final List<FraisDu> frais;
-  final double total;
   final List<FraisNonPayable> nonPayables;
+  final List<DetteAnterieure> dettesAnterieures;
 
   CheckoutContext({
     required this.inscriptionId,
@@ -118,10 +126,41 @@ class CheckoutContext {
     required this.universiteId,
     required this.universiteNom,
     required this.frais,
-    required this.total,
     this.nonPayables = const [],
+    this.dettesAnterieures = const [],
   });
+
+  /// Ce qui est dû, une somme par devise. Calculé ici : le `total` du serveur
+  /// est un NOMBRE DE LIGNES, et son `montantTotal` additionne les devises.
+  String get totalDu => formatTotaux(frais.map((f) => (f.reste, f.devise)));
+
+  bool get devisesMultiples =>
+      frais.map((f) => deviseEffective(f.devise)).toSet().length > 1;
 }
+
+/// Frais cochés à l'ouverture : tous ceux de la devise du premier.
+///
+/// Un paiement ne porte qu'une devise, le serveur refuse le mélange.
+Set<int> selectionInitiale(List<FraisDu> frais) => frais.isEmpty
+    ? {}
+    : _deLaDevise(frais, frais.first.devise)
+        .map((f) => f.affectationId)
+        .toSet();
+
+/// Coche ou décoche [f]. Cocher un frais d'une autre devise change la devise
+/// du paiement : les frais de l'ancienne sont décochés.
+Set<int> basculerFrais(List<FraisDu> frais, Set<int> coches, FraisDu f) {
+  final voulus = coches.contains(f.affectationId)
+      ? coches.difference({f.affectationId})
+      : {...coches, f.affectationId};
+  return _deLaDevise(frais, f.devise)
+      .map((x) => x.affectationId)
+      .where(voulus.contains)
+      .toSet();
+}
+
+Iterable<FraisDu> _deLaDevise(List<FraisDu> frais, String devise) => frais
+    .where((f) => deviseEffective(f.devise) == deviseEffective(devise));
 
 /// Un opérateur mobile money de l'université.
 ///
@@ -235,16 +274,19 @@ class PaiementInitie {
 class BonDePaiementInfo {
   final String numero;
   final double montant;
+  final String devise;
   final String dateGeneration;
   BonDePaiementInfo({
     required this.numero,
     required this.montant,
+    this.devise = '',
     required this.dateGeneration,
   });
 
   factory BonDePaiementInfo.fromJson(Map<String, dynamic> j) => BonDePaiementInfo(
         numero: (j['numero'] ?? j['numeroBon'] ?? '').toString(),
         montant: FraisDu._reel(j['montant']),
+        devise: j['devise']?.toString() ?? '',
         dateGeneration: (j['dateGeneration'] ?? j['date'] ?? '').toString(),
       );
 }
@@ -308,7 +350,7 @@ class TachPayService {
         universiteId: (detail['universiteId'] ?? '').toString(),
         universiteNom: (detail['universiteNom'] ?? '').toString(),
         frais: fraisDus,
-        total: _montantDu(data, fraisDus),
+        dettesAnterieures: DetteAnterieure.liste(data['dettesAnterieures']),
         nonPayables: ((data['fraisNonPayables'] as List?) ?? const [])
             .whereType<Map>()
             .map((j) => FraisNonPayable.fromJson(Map<String, dynamic>.from(j)))
@@ -317,20 +359,6 @@ class TachPayService {
     } on DioException catch (e) {
       throw _erreurDio(e);
     }
-  }
-
-  /// Montant réellement dû.
-  ///
-  /// ⚠ `total` du serveur est un NOMBRE DE LIGNES, pas une somme
-  /// (`getFraisAPayer` pose `total = frais.size()`). Le lire comme un montant
-  /// affichait « 3 USD » à un étudiant qui devait trois frais de plusieurs
-  /// centaines de dollars — et cela sur le bandeau « Total dû », en tête de
-  /// l'écran de paiement. On prend `montantTotal` quand le serveur l'expose, et
-  /// sinon on additionne les restes : jamais `total`.
-  static double _montantDu(Map<String, dynamic> data, List<FraisDu> frais) {
-    final montant = data['montantTotal'];
-    if (montant != null) return FraisDu._reel(montant);
-    return frais.fold<double>(0, (somme, f) => somme + f.reste);
   }
 
   /// Moyens de paiement de l'université de l'étudiant, et leur état réel.

@@ -14,6 +14,7 @@ import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
 import '../../commun/ecran_ressource.dart';
 import '../travaux/travaux_tfc_stages_screens.dart' show verifierTaille;
+import 'demande_detail_screen.dart';
 import 'transfert_demande_screen.dart';
 
 /// Module « Démarches » du portail étudiant.
@@ -156,9 +157,10 @@ class MesDemandesScreen extends StatelessWidget {
       sousTitre: 'Où en sont mes démarches',
       messageVide: 'Vous n\'avez introduit aucune demande.',
       charger: service.mesDemandes,
+      filtres: _filtres,
       description: DescriptionFiche(
         icone: Icons.fact_check_rounded,
-        titre: (f) => _libelleType(f.texte('typeDemande')),
+        titre: (f) => libelleTypeDemande(f.texte('typeDemande')),
         sousTitre: (f) => f.texteOuNul('numeroDemande'),
         statut: (f) => statutDemande(f.texte('statut')),
         details: (f) => [
@@ -171,6 +173,12 @@ class MesDemandesScreen extends StatelessWidget {
         ],
       ),
       actions: [
+        ActionFiche(
+          libelle: 'Détail',
+          executer: (ctx, f) => Navigator.of(ctx).push<void>(
+            MaterialPageRoute(builder: (_) => DemandeDetailScreen(id: f.id)),
+          ),
+        ),
         ActionFiche(
           libelle: 'Soumettre',
           visiblePour: _estACompleter,
@@ -209,17 +217,54 @@ class MesDemandesScreen extends StatelessWidget {
   static bool _estACompleter(Fiche f) =>
       const {'BROUILLON', 'COMPLEMENTS_DEMANDES'}.contains(f.texte('statut'));
 
-  static String _libelleType(String code) =>
-      _typesOuvertsAEtudiant[code] ??
-      switch (code) {
-        'REORIENTATION' => 'Réorientation',
-        'REINTEGRATION' => 'Réintégration',
-        'SUSPENSION' => 'Suspension',
-        'REINSCRIPTION' => 'Réinscription',
-        '' => 'Demande',
-        _ => code.replaceAll('_', ' '),
-      };
+  static final _filtres = [
+    FiltreFiche(
+      libelle: 'Type',
+      options: {
+        for (final code in const [
+          'CHANGEMENT_FILIERE',
+          'CHANGEMENT_VACATION',
+          'REORIENTATION',
+          'REINTEGRATION',
+          'SUSPENSION',
+          'REINSCRIPTION',
+        ])
+          code: libelleTypeDemande(code),
+      },
+      valeur: (f) => f.texte('typeDemande'),
+    ),
+    FiltreFiche(
+      libelle: 'Statut',
+      options: {
+        for (final code in const [
+          'BROUILLON',
+          'SOUMISE',
+          'EN_VERIFICATION_ADMIN',
+          'COMPLEMENTS_DEMANDES',
+          'EN_AVIS_DEPARTEMENT',
+          'EN_AVIS_DOYEN',
+          'EN_VALIDATION_SG',
+          'VALIDEE',
+          'REFUSEE',
+          'ANNULEE',
+        ])
+          code: statutDemande(code)!.$1,
+      },
+      valeur: (f) => f.texte('statut'),
+    ),
+  ];
 }
+
+String libelleTypeDemande(String code) =>
+    _typesOuvertsAEtudiant[code] ??
+    switch (code) {
+      'REORIENTATION' => 'Réorientation',
+      'REINTEGRATION' => 'Réintégration',
+      'SUSPENSION' => 'Suspension',
+      'REINSCRIPTION' => 'Réinscription',
+      '' => 'Demande',
+      _ => code.replaceAll('_', ' '),
+    };
 
 // ─────────────────────────────────────────────────────────────
 // Changement de filière / de vacation

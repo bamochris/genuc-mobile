@@ -136,7 +136,7 @@ class _EtudiantDashboardScreenState extends State<EtudiantDashboardScreen> {
             texte: '${echeance.libelle} à payer '
                 '${echeance.estEnRetard ? 'depuis le' : 'avant le'} '
                 '${formatDate(echeance.dateEcheance)} : '
-                '${formatMontant(echeance.reste, devise)}.',
+                '${formatMontant(echeance.reste, echeance.devise)}.',
           ),
         if (!d.vacationChoisie && d.vacationsDisponibles.isNotEmpty) ...[
           _ChoixVacation(

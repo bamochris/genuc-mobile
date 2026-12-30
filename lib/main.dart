@@ -19,6 +19,7 @@ import 'data/services/etudiant_academique_service.dart';
 import 'data/services/etudiant_service.dart';
 import 'data/services/professeur_pedagogie_service.dart';
 import 'data/services/professeur_service.dart';
+import 'presentation/config/lien_notification.dart';
 import 'presentation/providers/annees_academiques_provider.dart';
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/devise_provider.dart';
@@ -218,7 +219,13 @@ class GenucApp extends StatelessWidget {
               // est lu depuis le AuthProvider par PortailShell lui-même.
               '/portail': (context) {
                 final user = context.read<AuthProvider>().user;
-                return PortailShell(user: user!);
+                return PortailShell(
+                  user: user!,
+                  depart: destinationNotification(
+                    ModalRoute.of(context)?.settings.arguments as String?,
+                    user.role,
+                  ),
+                );
               },
             },
           );
@@ -275,15 +282,12 @@ class _EcranNotificationCible extends StatelessWidget {
       return const LoginScreen();
     }
 
-    // Connecté : on remplace cet écran intermédiaire par le portail, puis on
-    // pousse l'écran demandé s'il correspond à une destination connue.
+    // Connecté : on remplace cet écran intermédiaire par le portail, ouvert
+    // sur la page demandée si elle correspond à une destination connue.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final navigator = GenucNavigator.key.currentState;
       if (navigator == null) return;
-      navigator.pushReplacementNamed('/portail');
-      if (route != null && route.isNotEmpty) {
-        navigator.pushNamed(route);
-      }
+      navigator.pushReplacementNamed('/portail', arguments: route);
     });
 
     return const SplashScreen();

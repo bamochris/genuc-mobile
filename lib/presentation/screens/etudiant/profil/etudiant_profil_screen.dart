@@ -1,12 +1,17 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/errors/api_exception.dart';
 import '../../../../data/models/etudiant/etudiant_profile_backend.dart';
+import '../../../../data/services/etudiant_academique_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../widgets/portail_widgets.dart';
 import 'edit_profil_screen.dart';
+import 'photo_passeport_screen.dart';
 import 'security_settings_screen.dart';
 
 /// Écran principal du profil étudiant
@@ -115,17 +120,58 @@ class _ContenuProfil extends StatelessWidget {
   }
 }
 
-class _PhotoSection extends StatelessWidget {
+class _PhotoSection extends StatefulWidget {
   final EtudiantProfile profile;
 
   const _PhotoSection({required this.profile});
 
   @override
+  State<_PhotoSection> createState() => _PhotoSectionState();
+}
+
+class _PhotoSectionState extends State<_PhotoSection> {
+  Uint8List? _photo;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _charger());
+  }
+
+  Future<void> _charger() async {
+    try {
+      final octets =
+          await context.read<EtudiantAcademiqueService>().photoPasseport();
+      if (mounted && octets != null) {
+        setState(() => _photo = Uint8List.fromList(octets));
+      }
+    } on ApiException {
+      // Les initiales tiennent lieu de photo.
+    }
+  }
+
+  Future<void> _changer() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const PhotoPasseportScreen()),
+    );
+    if (mounted) await _charger();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
+    final initiales =
+        _PhotoPlaceholder(initials: _getInitials(profile));
     return Center(
       child: Column(
         children: [
-          Stack(
+          Semantics(
+            button: true,
+            label: 'Changer ma photo passeport',
+            child: InkWell(
+            onTap: _changer,
+            customBorder: const CircleBorder(),
+            child: Stack(
             children: [
               Container(
                 width: 120,
@@ -137,12 +183,14 @@ class _PhotoSection extends StatelessWidget {
                     width: 3,
                   ),
                 ),
-                // `EtudiantProfile.photo` est un booléen (le backend ne fournit
-                // pas d'URL ici) : on affiche les initiales par défaut.
                 child: ClipOval(
-                  child: _PhotoPlaceholder(
-                    initials: _getInitials(profile),
-                  ),
+                  child: _photo == null
+                      ? initiales
+                      : Image.memory(
+                          _photo!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => initiales,
+                        ),
                 ),
               ),
               Positioned(
@@ -168,6 +216,8 @@ class _PhotoSection extends StatelessWidget {
               ),
             ],
           ),
+          ),
+          ),
           const SizedBox(height: 16),
           Text(
             profile.nomComplet,
@@ -188,7 +238,11 @@ class _PhotoSection extends StatelessWidget {
   }
 
   String _getInitials(EtudiantProfile profile) {
-    return '${profile.prenom[0]}${profile.nom[0]}'.toUpperCase();
+    return [profile.prenom, profile.nom]
+        .where((t) => t.isNotEmpty)
+        .map((t) => t[0])
+        .join()
+        .toUpperCase();
   }
 }
 

@@ -48,7 +48,9 @@
 	<!-- Smart Présence : caméra (scan du QR) et localisation (preuve de
 	     proximité, optionnelle — jamais bloquante). -->
 	<key>NSCameraUsageDescription</key>
-	<string>La caméra sert à scanner le QR de présence affiché par votre professeur.</string>
+	<string>La caméra sert à scanner le QR de présence affiché par votre professeur et à prendre votre photo passeport.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Vos photos servent à choisir votre photo passeport.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Votre position est comparée à celle du cours pour confirmer votre présence en salle.</string>
 </dict>

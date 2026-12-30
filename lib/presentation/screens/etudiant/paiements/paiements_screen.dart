@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../data/models/etudiant/paiement.dart';
+import 'dettes_anterieures.dart';
 import 'tachpay_flow.dart';
 import 'mes_recus_screen.dart';
 import '../../../providers/devise_provider.dart';
@@ -40,8 +41,8 @@ class _PaiementsScreenState extends State<PaiementsScreen> {
   @override
   Widget build(BuildContext context) {
     final studentProvider = context.watch<StudentProvider>();
-    // Aucune ligne de cet écran ne porte de devise : `formatMontant` prend
-    // celle de l'établissement, que `DeviseProvider` lit au serveur. On
+    // Une ligne sans devise prend celle de l'établissement, que
+    // `DeviseProvider` lit au serveur. On
     // s'abonne ici — et non tuile par tuile — pour que l'écran se redessine
     // quand la réponse arrive : sans cela, un écran ouvert avant elle
     // resterait sur le repli « USD ».
@@ -120,6 +121,10 @@ class _Contenu extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           if (situation != null) _StatsFinancieres(situation: situation!),
+          if (situation?.dettesAnterieures.isNotEmpty == true) ...[
+            const SizedBox(height: 16),
+            DettesAnterieures(dettes: situation!.dettesAnterieures),
+          ],
           const SizedBox(height: 16),
           _Onglets(
             onglet: onglet,
@@ -193,68 +198,48 @@ class _StatsFinancieres extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reste = situation.totalReste;
+    // Un montant par devise : les totaux globaux du serveur les additionnent.
+    final devises = situation.parDevise;
+    String montant(double Function(TotauxDevise) lire, double total) =>
+        devises.isEmpty
+            ? formatMontant(total)
+            : devises.entries
+                .map((e) => formatMontant(lire(e.value), e.key))
+                .join('\n');
+    final solde = devises.isEmpty
+        ? situation.totalReste <= 0
+        : devises.values.every((t) => t.reste <= 0);
 
     return Column(
       children: [
         RangeeKpi(tuiles: [
           TuileKpi(
             libelle: 'Total attendu',
-            valeur: formatMontant(situation.totalAttendu),
+            valeur: montant((t) => t.attendu, situation.totalAttendu),
           ),
           TuileKpi(
             libelle: 'Déjà payé',
-            valeur: formatMontant(situation.totalPaye),
+            valeur: montant((t) => t.paye, situation.totalPaye),
           ),
           TuileKpi(
-            libelle: reste > 0 ? 'Reste à payer' : 'Soldé',
-            valeur: formatMontant(reste),
+            libelle: solde ? 'Soldé' : 'Reste à payer',
+            valeur: montant((t) => t.reste, situation.totalReste),
           ),
           TuileKpi(
             libelle: 'Taux de couverture',
-            valeur: '${situation.pourcentage.round()} %',
+            valeur: situation.devisesMultiples
+                ? devises.entries
+                    .map((e) => '${e.value.pourcentage.round()} % en '
+                        '${etiquetteDevise(e.key)}')
+                    .join('\n')
+                : '${situation.pourcentage.round()} %',
           ),
         ]),
-        const SizedBox(height: 12),
-        _BarreProgression(pourcentage: situation.pourcentage),
-        if (situation.devisesMultiples) ...[
+        if (!situation.devisesMultiples) ...[
           const SizedBox(height: 12),
-          _TotauxParDevise(parDevise: situation.parDevise),
+          _BarreProgression(pourcentage: situation.pourcentage),
         ],
       ],
-    );
-  }
-}
-
-/// Le détail par devise, seule lecture juste quand l'étudiant doit en USD et
-/// en CDF : les totaux ci-dessus les additionnent.
-class _TotauxParDevise extends StatelessWidget {
-  final Map<String, TotauxDevise> parDevise;
-
-  const _TotauxParDevise({required this.parDevise});
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(fontSize: 14, color: AppTheme.textSecondaryOf(context));
-    return CartePortail(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Vos frais sont libellés dans plusieurs devises',
-              style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          for (final e in parDevise.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                '${e.key} : attendu ${formatMontant(e.value.attendu, e.key)}, '
-                'payé ${formatMontant(e.value.paye, e.key)}, '
-                'reste ${formatMontant(e.value.reste, e.key)}',
-                style: style,
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -441,7 +426,7 @@ class _DetteTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    formatMontant(dette.reste),
+                    formatMontant(dette.reste, dette.devise),
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: enRetard
                               ? AppTheme.errorOf(context)
@@ -469,7 +454,8 @@ class _DetteTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Payé : ${formatMontant(dette.montantPaye)} / ${formatMontant(dette.montant)}',
+                'Payé : ${formatMontant(dette.montantPaye, dette.devise)} / '
+                '${formatMontant(dette.montant, dette.devise)}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppTheme.textSecondaryOf(context),
                       fontSize: 14,

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -13,6 +15,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
 import '../../commun/ecran_ressource.dart';
+import '../profil/photo_passeport_screen.dart';
 
 /// Documents de l'étudiant : pièces personnelles téléversées, documents
 /// officiels générés par l'établissement, et carte d'étudiant.
@@ -355,8 +358,13 @@ class CarteEtudiantScreen extends StatefulWidget {
 
 class _CarteEtudiantScreenState extends State<CarteEtudiantScreen> {
   Fiche? _carte;
+  Uint8List? _apercu;
   bool _chargement = true;
+  bool _telechargement = false;
   String? _erreur;
+
+  /// Refus du serveur faute de photo contrôlée : c'est à l'étudiant d'agir.
+  bool _photoManquante = false;
 
   @override
   void initState() {
@@ -377,23 +385,58 @@ class _CarteEtudiantScreenState extends State<CarteEtudiantScreen> {
     setState(() {
       _chargement = true;
       _erreur = null;
+      _photoManquante = false;
     });
+    final service = context.read<EtudiantAcademiqueService>();
     try {
-      final carte = await context
-          .read<EtudiantAcademiqueService>()
-          .carteEtudiant(inscriptionId);
+      final carte = await service.carteEtudiant(inscriptionId);
+      Uint8List? apercu;
+      try {
+        apercu = Uint8List.fromList(await service.apercuCarte(inscriptionId));
+      } on ApiException {
+        // La carte reste téléchargeable sans son aperçu.
+      }
       if (!mounted) return;
       setState(() {
         _carte = carte;
+        _apercu = apercu;
         _chargement = false;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _erreur = e.message;
+        _photoManquante = e.code == 'CARTE_PHOTO_MANQUANTE';
         _chargement = false;
       });
     }
+  }
+
+  Future<void> _telecharger() async {
+    final inscriptionId = context.read<AuthProvider>().user!.inscriptionId!;
+    final messager = ScaffoldMessenger.of(context);
+    setState(() => _telechargement = true);
+    try {
+      final octets = await context
+          .read<EtudiantAcademiqueService>()
+          .cartePdf(inscriptionId);
+      final matricule = _carte?.texte('matricule') ?? '';
+      await Fichiers.enregistrerEtOuvrir(
+        octets,
+        'carte_etudiant_${matricule.isEmpty ? inscriptionId : matricule}.pdf',
+      );
+    } on ApiException catch (e) {
+      messager.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _telechargement = false);
+    }
+  }
+
+  Future<void> _deposerPhoto() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const PhotoPasseportScreen()),
+    );
+    if (mounted) await _charger();
   }
 
   @override
@@ -403,6 +446,19 @@ class _CarteEtudiantScreenState extends State<CarteEtudiantScreen> {
     return PagePortail(
       titre: 'Ma carte d\'étudiant',
       onRafraichir: _charger,
+      boutonPrincipal: _photoManquante
+          ? ElevatedButton(
+              onPressed: _deposerPhoto,
+              child: const Text('Déposer ma photo passeport'),
+            )
+          : _carte != null && _erreur == null && !_chargement
+              ? ElevatedButton(
+                  onPressed: _telechargement ? null : _telecharger,
+                  child: Text(_telechargement
+                      ? 'Téléchargement…'
+                      : 'Télécharger ma carte (PDF)'),
+                )
+              : null,
       corps: EtatRequete(
         chargement: _chargement,
         erreur: _erreur,
@@ -414,7 +470,14 @@ class _CarteEtudiantScreenState extends State<CarteEtudiantScreen> {
           padding: Responsive.margePage(context),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            _VisuelCarte(carte: carte ?? const Fiche({})),
+            if (_apercu != null)
+              Image.memory(
+                _apercu!,
+                semanticLabel: 'Aperçu de votre carte d\'étudiant',
+                errorBuilder: (_, _, _) => const _ApercuAbsent(),
+              )
+            else
+              const _ApercuAbsent(),
             const SizedBox(height: 20),
             CartePortail(
               child: Column(
@@ -423,22 +486,18 @@ class _CarteEtudiantScreenState extends State<CarteEtudiantScreen> {
                   const EnteteSection(
                     titre: 'Informations',
                   ),
-                  LigneDetail(
-                    libelle: 'Numéro de carte',
-                    valeur: carte?.texte('numeroCarte', alias: const ['numero']) ?? '',
-                  ),
-                  LigneDetail(
-                    libelle: 'Matricule',
-                    valeur: carte?.texte('matricule') ?? '',
-                  ),
-                  LigneDetail(
-                    libelle: 'Émise le',
-                    valeur: formatDate(carte?.texteOuNul('dateEmission')),
-                  ),
-                  LigneDetail(
-                    libelle: 'Valable jusqu\'au',
-                    valeur: formatDate(carte?.texteOuNul('dateExpiration')),
-                  ),
+                  for (final (libelle, cle) in const [
+                    ('Nom', 'nomComplet'),
+                    ('Matricule', 'matricule'),
+                    ('Promotion', 'promotion'),
+                    ('Vacation', 'vacation'),
+                    ('Filière', 'filiere'),
+                    ('Année académique', 'anneeAcademique'),
+                  ])
+                    LigneDetail(
+                      libelle: libelle,
+                      valeur: carte?.texte(cle) ?? '',
+                    ),
                 ],
               ),
             ),
@@ -449,115 +508,12 @@ class _CarteEtudiantScreenState extends State<CarteEtudiantScreen> {
   }
 }
 
-/// Recto de la carte, aux couleurs de l'établissement.
-class _VisuelCarte extends StatelessWidget {
-  final Fiche carte;
-
-  const _VisuelCarte({required this.carte});
+class _ApercuAbsent extends StatelessWidget {
+  const _ApercuAbsent();
 
   @override
-  Widget build(BuildContext context) {
-    final nom = carte.texte(
-      'nomComplet',
-      alias: const ['nom', 'etudiantNom'],
-      defaut: context.read<AuthProvider>().user?.nomComplet ?? 'Étudiant',
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.primary,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.school_rounded, color: Colors.white, size: 26),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  carte.texte('universiteNom', defaut: 'GENUC'),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            nom,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            [
-              carte.texte('filiere'),
-              carte.texte('promotion'),
-            ].where((v) => v.isNotEmpty).join(', '),
-            style: const TextStyle(color: Colors.white70, fontSize: 14),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              _ChampCarte(
-                libelle: 'Matricule',
-                valeur: carte.texte('matricule', defaut: '–'),
-              ),
-              const SizedBox(width: 24),
-              _ChampCarte(
-                libelle: 'Année',
-                // « — » et non une année déduite de l'horloge : une carte
-                // d'étudiant est une PIÈCE. Y imprimer une année que le
-                // serveur n'a pas donnée, c'est la faire mentir — et le
-                // porteur n'a aucun moyen de s'en apercevoir.
-                valeur: carte.texte('anneeAcademique', defaut: '–'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChampCarte extends StatelessWidget {
-  final String libelle;
-  final String valeur;
-
-  const _ChampCarte({required this.libelle, required this.valeur});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          libelle.toUpperCase(),
-          style: const TextStyle(
-            color: Colors.white60,
-            fontSize: 14,
-            letterSpacing: 1,
-          ),
-        ),
-        Text(
-          valeur,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const Text(
+        'L\'aperçu n\'a pas pu être chargé. Vous pouvez télécharger la carte.',
+        style: TextStyle(fontSize: 15),
+      );
 }

@@ -13,6 +13,7 @@ import '../../core/utils/formatters.dart';
 class RecuHistorique {
   final String numero;
   final double montant;
+  final String devise;
   final String dateGeneration;
   final String type; // 'bon' ou 'recu'
   final String? referencePaiement;
@@ -22,6 +23,7 @@ class RecuHistorique {
   RecuHistorique({
     required this.numero,
     required this.montant,
+    this.devise = '',
     required this.dateGeneration,
     required this.type,
     this.referencePaiement,
@@ -32,6 +34,7 @@ class RecuHistorique {
   factory RecuHistorique.fromJson(Map<String, dynamic> json) => RecuHistorique(
         numero: json['numero'] as String,
         montant: (json['montant'] as num).toDouble(),
+        devise: json['devise'] as String? ?? '',
         dateGeneration: json['dateGeneration'] as String,
         type: json['type'] as String,
         referencePaiement: json['referencePaiement'] as String?,
@@ -45,6 +48,7 @@ class RecuHistorique {
   Map<String, dynamic> toJson() => {
         'numero': numero,
         'montant': montant,
+        'devise': devise,
         'dateGeneration': dateGeneration,
         'type': type,
         'referencePaiement': referencePaiement,
@@ -52,7 +56,7 @@ class RecuHistorique {
         'dateAjout': dateAjout.toIso8601String(),
       };
 
-  String get montantFormate => formatMontant(montant);
+  String get montantFormate => formatMontant(montant, devise);
   String get dateAjoutFormate => formatDate(dateAjout.toIso8601String());
   String get libelleType => type == 'bon' ? 'Bon de caisse' : 'Reçu de paiement';
 }

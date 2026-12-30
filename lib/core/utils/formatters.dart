@@ -77,6 +77,28 @@ String etiquetteDevise(String? devise) {
   return _symbolesDevise[code] ?? code;
 }
 
+/// Devise d'une ligne : la sienne, sinon celle de l'établissement.
+String deviseEffective(String? devise) => normaliserDevise(
+      (devise ?? '').trim().isNotEmpty ? devise : DeviseEtablissement.code,
+    );
+
+/// Somme de montants, une par devise : des dollars et des francs ne
+/// s'additionnent pas. « 120,00 USD + 50 000 FC ».
+String formatTotaux(
+  Iterable<(double, String)> lignes, {
+  String separateur = ' + ',
+}) {
+  final totaux = <String, double>{};
+  for (final (montant, devise) in lignes) {
+    totaux.update(deviseEffective(devise), (t) => t + montant,
+        ifAbsent: () => montant);
+  }
+  if (totaux.isEmpty) return formatMontant(0);
+  return totaux.entries
+      .map((e) => formatMontant(e.value, e.key))
+      .join(separateur);
+}
+
 /// Formate un montant avec séparateur de milliers et devise.
 ///
 /// Exemple : `1234567.5` + `USD` → `1 234 567,50 USD` ; `250000` + `CDF` →
@@ -86,9 +108,7 @@ String etiquetteDevise(String? devise) {
 /// ([DeviseEtablissement]) si le serveur l'a donnée, sinon [deviseParDefaut].
 /// Ne jamais écrire un code de devise en dur à l'appel.
 String formatMontant(num montant, [String? devise]) {
-  final code = normaliserDevise(
-    (devise ?? '').trim().isNotEmpty ? devise : DeviseEtablissement.code,
-  );
+  final code = deviseEffective(devise);
   final nbDecimales = _decimalesDevise[code] ?? 2;
 
   // `toStringAsFixed` arrondit et complète : « 420,05 » et non « 420,5 », que

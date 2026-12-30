@@ -11,6 +11,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../widgets/etat_widgets.dart';
 import '../../../widgets/portail_widgets.dart';
+import 'lecon_screen.dart';
 
 /// Détail d'un cours : progression globale et liste des leçons.
 ///
@@ -129,7 +130,14 @@ class _CoursDetailScreenState extends State<CoursDetailScreen> {
               : studentProvider.coursDetail != null
                   ? _Contenu(
                       detail: studentProvider.coursDetail!,
-                      onMarquerComplete: _marquerComplete,
+                      onOuvrirLecon: (l) => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => LeconScreen(
+                            leconId: l.id,
+                            onMarquerComplete: _marquerComplete,
+                          ),
+                        ),
+                      ),
                       supports: _supports,
                       onOuvrirSupport: _ouvrirSupport,
                     )
@@ -143,13 +151,13 @@ class _CoursDetailScreenState extends State<CoursDetailScreen> {
 
 class _Contenu extends StatelessWidget {
   final CoursDetail detail;
-  final void Function(Lecon) onMarquerComplete;
+  final void Function(Lecon) onOuvrirLecon;
   final List<Fiche> supports;
   final void Function(Fiche) onOuvrirSupport;
 
   const _Contenu({
     required this.detail,
-    required this.onMarquerComplete,
+    required this.onOuvrirLecon,
     required this.onOuvrirSupport,
     this.supports = const [],
   });
@@ -208,7 +216,7 @@ class _Contenu extends StatelessWidget {
                     .map(
                       (l) => _LeconTile(
                         lecon: l,
-                        onMarquerComplete: () => onMarquerComplete(l),
+                        onOuvrir: () => onOuvrirLecon(l),
                       ),
                     )
                     .toList(),
@@ -350,9 +358,9 @@ class _EnTeteCours extends StatelessWidget {
 
 class _LeconTile extends StatelessWidget {
   final Lecon lecon;
-  final VoidCallback onMarquerComplete;
+  final VoidCallback onOuvrir;
 
-  const _LeconTile({required this.lecon, required this.onMarquerComplete});
+  const _LeconTile({required this.lecon, required this.onOuvrir});
 
   IconData _iconeType() {
     switch (lecon.type) {
@@ -372,7 +380,7 @@ class _LeconTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: lecon.estComplete ? null : onMarquerComplete,
+      onTap: onOuvrir,
       borderRadius: BorderRadius.circular(4),
       child: Opacity(
         // Une lecon que le professeur n'a pas encore ouverte reste LISIBLE et
@@ -432,14 +440,9 @@ class _LeconTile extends StatelessWidget {
             const SizedBox(width: 8),
             if (lecon.estComplete)
               const Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 20)
-            // Une leçon fermée ne se marque pas : le serveur la refuse.
-            else if (lecon.ouverte)
-              IconButton(
-                icon: const Icon(Icons.done_rounded, size: 18),
-                tooltip: 'Marquer complétée',
-                color: AppTheme.accentLisible(context, AppTheme.primary),
-                onPressed: onMarquerComplete,
-              ),
+            else
+              Icon(Icons.chevron_right_rounded,
+                  size: 20, color: AppTheme.textMutedOf(context)),
           ],
         ),
         ),

@@ -174,6 +174,12 @@ class Lecon {
     );
   }
 
+  /// Rien à lire ni à voir : le serveur refuse de la marquer terminée.
+  bool get estVide =>
+      type != 'QUIZ' &&
+      [contenuHtml, videoUrl, videoExterneUrl, documentUrl]
+          .every((c) => (c ?? '').trim().isEmpty);
+
   String get dureeAffichee {
     final minutes = dureeMinutes ??
         (dureeSecondes != null ? (dureeSecondes! / 60).ceil() : null);

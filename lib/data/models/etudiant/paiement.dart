@@ -106,6 +106,10 @@ class FraisAcademique {
   final String statut; // EN_ATTENTE, PARTIEL, PAYE, ANNULE
   final String? type;
 
+  /// Devise du FRAIS ; vide si le serveur ne la donne pas (`formatMontant`
+  /// prend alors celle de l'établissement).
+  final String devise;
+
   FraisAcademique({
     required this.id,
     required this.code,
@@ -117,6 +121,7 @@ class FraisAcademique {
     required this.estEnRetard,
     required this.statut,
     this.type,
+    this.devise = '',
   });
 
   factory FraisAcademique.fromJson(Map<String, dynamic> json) {
@@ -131,6 +136,7 @@ class FraisAcademique {
       estEnRetard: json['estEnRetard'] ?? false,
       statut: json['statut'] ?? 'EN_ATTENTE',
       type: json['type'],
+      devise: json['devise']?.toString() ?? '',
     );
   }
 
@@ -144,6 +150,41 @@ class FraisAcademique {
 
   bool get estSolde => reste <= 0;
   bool get estPartiel => statut == 'PARTIEL';
+}
+
+/// Frais resté dû d'une année passée (`dettesAnterieures`).
+///
+/// Il n'est pas compté dans le reste à payer de l'année, ne se paie pas en
+/// ligne, et peut retenir les résultats.
+class DetteAnterieure {
+  final String anneeAcademique;
+  final String promotion;
+  final String libelle;
+  final String devise;
+  final double reste;
+
+  const DetteAnterieure({
+    required this.anneeAcademique,
+    required this.promotion,
+    required this.libelle,
+    required this.devise,
+    required this.reste,
+  });
+
+  factory DetteAnterieure.fromJson(Map<String, dynamic> json) =>
+      DetteAnterieure(
+        anneeAcademique: json['anneeAcademique']?.toString() ?? '',
+        promotion: json['promotion']?.toString() ?? '',
+        libelle: (json['fraisLibelle'] ?? json['fraisCode'] ?? 'Frais').toString(),
+        devise: json['devise']?.toString() ?? '',
+        reste: _safeDouble(json['reste']),
+      );
+
+  static List<DetteAnterieure> liste(dynamic json) => [
+        if (json is List)
+          for (final d in json)
+            if (d is Map) DetteAnterieure.fromJson(Map<String, dynamic>.from(d)),
+      ];
 }
 
 /// Situation financière complète. Correspond à
@@ -167,6 +208,8 @@ class SituationFinanciere {
   /// l'audit du 08/10/2026 ; seul lui est juste quand il y a plusieurs devises.
   final Map<String, TotauxDevise> parDevise;
 
+  final List<DetteAnterieure> dettesAnterieures;
+
   bool get devisesMultiples => parDevise.length > 1;
 
   SituationFinanciere({
@@ -181,6 +224,7 @@ class SituationFinanciere {
     required this.dettes,
     required this.paiements,
     this.parDevise = const {},
+    this.dettesAnterieures = const [],
   });
 
   factory SituationFinanciere.fromJson(Map<String, dynamic> json) {
@@ -216,6 +260,7 @@ class SituationFinanciere {
       estSolde: json['estSolde'] ?? reste <= 0,
       dettes: dettes,
       paiements: paiements,
+      dettesAnterieures: DetteAnterieure.liste(json['dettesAnterieures']),
       parDevise: {
         if (json['parDevise'] is Map)
           for (final e in (json['parDevise'] as Map).entries)
@@ -235,6 +280,9 @@ class TotauxDevise {
   final double attendu;
   final double paye;
   final double reste;
+
+  double get pourcentage =>
+      attendu <= 0 ? 0 : (paye / attendu * 100).clamp(0, 100).toDouble();
 
   const TotauxDevise({required this.attendu, required this.paye, required this.reste});
 

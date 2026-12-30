@@ -25,6 +25,19 @@ class DescriptionFiche {
   });
 }
 
+/// Filtre d'une liste : options (code → libellé) comparées à [valeur].
+class FiltreFiche {
+  final String libelle;
+  final Map<String, String> options;
+  final String Function(Fiche) valeur;
+
+  const FiltreFiche({
+    required this.libelle,
+    required this.options,
+    required this.valeur,
+  });
+}
+
 /// Écran « liste d'une ressource », avec recherche, création et suppression.
 ///
 /// Vingt écrans des deux portails ont exactement cette forme — publications,
@@ -92,6 +105,7 @@ class EcranRessource extends StatefulWidget {
 
   final String messageVide;
   final bool recherche;
+  final List<FiltreFiche> filtres;
 
   /// Bandeau facultatif affiché au-dessus de la liste (barème de référence,
   /// rappel de format…).
@@ -115,6 +129,7 @@ class EcranRessource extends StatefulWidget {
     this.exportable = true,
     this.messageVide = 'Aucun élément à afficher.',
     this.recherche = true,
+    this.filtres = const [],
     this.entete,
   });
 
@@ -144,6 +159,7 @@ class _EcranRessourceState extends State<EcranRessource> {
   bool _chargement = true;
   String? _erreur;
   String _recherche = '';
+  final Map<FiltreFiche, String> _choix = {};
   String? _message;
   bool _messageSucces = true;
 
@@ -181,9 +197,12 @@ class _EcranRessourceState extends State<EcranRessource> {
   }
 
   List<Fiche> get _filtrees {
-    if (_recherche.trim().isEmpty) return _fiches;
+    final retenues = _fiches
+        .where((f) => _choix.entries.every((c) => c.key.valeur(f) == c.value))
+        .toList();
+    if (_recherche.trim().isEmpty) return retenues;
     final terme = _recherche.toLowerCase();
-    return _fiches.where((f) {
+    return retenues.where((f) {
       final titre = widget.description.titre(f).toLowerCase();
       final sous = widget.description.sousTitre?.call(f)?.toLowerCase() ?? '';
       return titre.contains(terme) || sous.contains(terme);
@@ -293,10 +312,32 @@ class _EcranRessourceState extends State<EcranRessource> {
               widget.entete!(context),
               const SizedBox(height: 16),
             ],
-            if (widget.recherche && _fiches.isNotEmpty)
+            if ((widget.recherche || widget.filtres.isNotEmpty) &&
+                _fiches.isNotEmpty)
               BarreFiltres(
                 indice: 'Rechercher…',
-                onRecherche: (v) => setState(() => _recherche = v),
+                onRecherche: widget.recherche
+                    ? (v) => setState(() => _recherche = v)
+                    : null,
+                filtres: [
+                  for (final filtre in widget.filtres)
+                    FiltreDeroulant<String>(
+                      libelle: filtre.libelle,
+                      valeur: _choix[filtre] ?? '',
+                      options: [
+                        const DropdownMenuItem(value: '', child: Text('Tous')),
+                        for (final o in filtre.options.entries)
+                          DropdownMenuItem(
+                            value: o.key,
+                            child:
+                                Text(o.value, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChange: (v) => setState(() => (v ?? '').isEmpty
+                          ? _choix.remove(filtre)
+                          : _choix[filtre] = v!),
+                    ),
+                ],
               ),
             if (_filtrees.isEmpty)
               Padding(

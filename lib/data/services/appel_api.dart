@@ -308,7 +308,13 @@ dynamic deballerReponse(dynamic donnees) {
 /// ce que rend `/api/transfert/demandes/mon-dossier`.
 List<Fiche> extraireListe(dynamic donnees) {
   final utile = deballerReponse(donnees);
-  if (utile is List) return utile.map(Fiche.depuis).toList();
+  if (utile is List) {
+    // Une liste de textes (les années) se lit sous la clé `valeur` : la passer
+    // à `Fiche.depuis` la rendait vide, et le choix d'année disparaissait.
+    return utile
+        .map((e) => e is String ? Fiche({'valeur': e}) : Fiche.depuis(e))
+        .toList();
+  }
   if (utile is Map) {
     for (final cle in ['content', 'items', 'resultats', 'liste']) {
       final v = utile[cle];
