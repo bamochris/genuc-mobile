@@ -193,11 +193,11 @@ class _DepotFactice implements AuthRepository {
           : LoginSuccess(utilisateur!);
 
   @override
-  Future<User> verifyMfaAndLogin({
+  Future<LoginResult> verifyMfaAndLogin({
     required String mfaChallengeToken,
     required String code,
   }) async =>
-      utilisateur!;
+      LoginSuccess(utilisateur!);
 
   @override
   Future<void> logout() async {}

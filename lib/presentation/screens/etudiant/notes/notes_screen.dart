@@ -176,7 +176,7 @@ class _StatCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Column(
@@ -187,7 +187,7 @@ class _StatCard extends StatelessWidget {
             value,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: couleur,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
           ),
           const SizedBox(height: 4),
@@ -196,7 +196,7 @@ class _StatCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppTheme.textSecondaryOf(context),
-                  fontSize: 11,
+                  fontSize: 14,
                 ),
           ),
         ],
@@ -219,7 +219,7 @@ class _NoteTile extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Column(
@@ -240,10 +240,10 @@ class _NoteTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${note.coursCode} • ${note.credits} crédits',
+                      '${note.coursCode}, ${note.credits} crédits',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: AppTheme.textSecondaryOf(context),
-                            fontSize: 11,
+                            fontSize: 14,
                           ),
                     ),
                   ],
@@ -257,10 +257,10 @@ class _NoteTile extends StatelessWidget {
                     note.noteAffichee,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           color: couleur,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                   ),
-                  if (note.mention != null && note.mention != '—')
+                  if (note.mention != null && note.mention != '–')
                     PillBadge(
                       label: libelleMention(note.mention),
                       color: couleur,
@@ -291,7 +291,7 @@ class _SousNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final texte = valeur != null ? valeur!.toStringAsFixed(2) : '—';
+    final texte = valeur != null ? valeur!.toStringAsFixed(2) : '–';
     return Expanded(
       child: Column(
         children: [
@@ -306,7 +306,7 @@ class _SousNote extends StatelessWidget {
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: AppTheme.textSecondaryOf(context),
-                  fontSize: 10,
+                  fontSize: 14,
                 ),
           ),
         ],

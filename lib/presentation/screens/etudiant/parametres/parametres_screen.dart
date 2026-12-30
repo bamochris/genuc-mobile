@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/responsive.dart';
-import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/etudiant_academique_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/theme_provider.dart';
@@ -74,8 +73,9 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
     try {
       final prefs = await context
           .read<EtudiantAcademiqueService>()
-          .preferences(_inscriptionId)
-          .catchError((_) => const Fiche({}));
+          // Un échec doit s'afficher : enregistrer des champs restés vides
+          // effacerait le téléphone et l'adresse.
+          .preferences(_inscriptionId);
       if (!mounted) return;
       setState(() {
         _telephone.text = prefs.texte('telephone');
@@ -124,7 +124,6 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
             // ─── Coordonnées ───
             const EnteteSection(
               titre: 'Mes coordonnées',
-              icone: Icons.contact_mail_rounded,
             ),
             CartePortail(
               child: Column(
@@ -149,7 +148,6 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
             // ─── Notifications ───
             const EnteteSection(
               titre: 'Notifications',
-              icone: Icons.notifications_rounded,
             ),
             CartePortail(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -181,7 +179,6 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
             // ─── Apparence ───
             const EnteteSection(
               titre: 'Apparence',
-              icone: Icons.palette_rounded,
             ),
             CartePortail(
               child: Column(
@@ -190,7 +187,7 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
                   Text(
                     'Thème',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       color: AppTheme.textMutedOf(context),
                     ),
                   ),
@@ -200,17 +197,14 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
                       ButtonSegment(
                         value: ThemeMode.system,
                         label: Text('Système'),
-                        icon: Icon(Icons.brightness_auto_rounded, size: 16),
                       ),
                       ButtonSegment(
                         value: ThemeMode.light,
                         label: Text('Clair'),
-                        icon: Icon(Icons.light_mode_rounded, size: 16),
                       ),
                       ButtonSegment(
                         value: ThemeMode.dark,
                         label: Text('Sombre'),
-                        icon: Icon(Icons.dark_mode_rounded, size: 16),
                       ),
                     ],
                     selected: {themeProvider.themeMode},
@@ -236,7 +230,6 @@ class _ParametresEtudiantScreenState extends State<ParametresEtudiantScreen> {
             // ─── Compte ───
             const EnteteSection(
               titre: 'Mon compte',
-              icone: Icons.person_rounded,
             ),
             CartePortail(
               padding: EdgeInsets.zero,

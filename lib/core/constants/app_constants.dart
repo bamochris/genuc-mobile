@@ -99,7 +99,7 @@ class AppConstants {
       throw StateError(
         'API_BASE_URL pointe sur ${uri.host} : $motif.\n'
         "Toute requête revient en 429, que l'application affiche « Trop de "
-        'tentatives » — la connexion paraît refusée alors qu\'elle n\'atteint '
+        'tentatives » : la connexion paraît refusée alors qu\'elle n\'atteint '
         'jamais le serveur.\n'
         'Reconstruire avec :\n'
         '  flutter build apk --release '

@@ -53,12 +53,20 @@ class Ponderation {
   final int interrogation;
   final int examen;
 
-  const Ponderation({this.tp = 30, this.interrogation = 20, this.examen = 50});
+  final double seuilReussite;
+
+  const Ponderation({
+    this.tp = 30,
+    this.interrogation = 20,
+    this.examen = 50,
+    this.seuilReussite = 10,
+  });
 
   factory Ponderation.depuis(Fiche f) => Ponderation(
     tp: f.entier('ponderationTP', defaut: 30),
     interrogation: f.entier('ponderationInterro', defaut: 20),
     examen: f.entier('ponderationExamen', defaut: 50),
+    seuilReussite: f.decimalOuNul('seuilReussite') ?? 10,
   );
 
   String get libelle =>

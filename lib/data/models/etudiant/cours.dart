@@ -77,13 +77,13 @@ class Cours {
     );
   }
 
-  String get libelleProgression => progression != null ? '$progression%' : '—';
+  String get libelleProgression => progression != null ? '$progression%' : '–';
 
   ColorProgression get couleurProgression {
     final p = progression ?? 0;
     if (p >= 80) return ColorProgression.excellent;
     if (p >= 50) return ColorProgression.bon;
-    if (p >= 30) return ColorProgression.enCours;
+    if (p > 0) return ColorProgression.enCours;
     return ColorProgression.aCommencer;
   }
 }

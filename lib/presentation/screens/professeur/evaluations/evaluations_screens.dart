@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/auth_provider.dart';
@@ -52,7 +53,6 @@ String _sousTitre(Fiche f) => [
 
 final ActionFiche _encoderCotes = ActionFiche(
   libelle: 'Encoder les cotes',
-  icone: Icons.edit_note_rounded,
   executer: (contexte, fiche) => Navigator.of(contexte).push(
     MaterialPageRoute<void>(
       builder: (_) => CotesEvaluationScreen(evaluation: fiche),
@@ -93,7 +93,7 @@ class InterrogationsScreen extends StatelessWidget {
         sousTitre: _sousTitre,
         statut: (f) => statutEvaluation(f.texte('statut')),
         details: (f) => [
-          LigneDetail(libelle: 'Date', valeur: f.texte('date')),
+          LigneDetail(libelle: 'Date', valeur: formatDate(f.texteOuNul('date'))),
           LigneDetail(libelle: 'Durée', valeur: '${f.entier('duree')} min'),
           LigneDetail(libelle: 'Coefficient', valeur: f.texte('coefficient')),
           LigneDetail(libelle: 'Questions', valeur: f.texte('questions')),
@@ -168,7 +168,7 @@ class TravauxPratiquesScreen extends StatelessWidget {
         sousTitre: _sousTitre,
         statut: (f) => statutEvaluation(f.texte('statut')),
         details: (f) => [
-          LigneDetail(libelle: 'Date', valeur: f.texte('date')),
+          LigneDetail(libelle: 'Date', valeur: formatDate(f.texteOuNul('date'))),
           LigneDetail(libelle: 'Coefficient', valeur: f.texte('coefficient')),
           LigneDetail(libelle: 'Groupes', valeur: f.texte('nbGroupes')),
         ],
@@ -219,7 +219,7 @@ class ExamensScreen extends StatelessWidget {
 
     return EcranRessource(
       titre: 'Examens programmés',
-      sousTitre: 'Sessions, rattrapages et examens de diplôme',
+      sousTitre: 'Sessions, rattrapages et examens de fin de cycle',
       libelleCreation: 'Nouvel examen',
       messageVide: 'Aucun examen planifié.',
       charger: () => service.examens(professeurId),
@@ -232,7 +232,7 @@ class ExamensScreen extends StatelessWidget {
         sousTitre: _sousTitre,
         statut: (f) => statutEvaluation(f.texte('statut')),
         details: (f) => [
-          LigneDetail(libelle: 'Date', valeur: f.texte('date')),
+          LigneDetail(libelle: 'Date', valeur: formatDate(f.texteOuNul('date'))),
           LigneDetail(libelle: 'Durée', valeur: '${f.entier('duree')} min'),
           LigneDetail(libelle: 'Salle', valeur: f.texte('salle')),
           LigneDetail(libelle: 'Type', valeur: _libelleType(f.texte('type'))),
@@ -277,7 +277,7 @@ class ExamensScreen extends StatelessWidget {
           options: {
             'EXAMEN_SESSION': 'Examen de session',
             'RATTRAPAGE': 'Rattrapage',
-            'EXAMEN_DIPLO': 'Examen de diplôme',
+            'EXAMEN_DIPLO': 'Examen de fin de cycle',
           },
         ),
       ],
@@ -289,7 +289,7 @@ class ExamensScreen extends StatelessWidget {
   static String _libelleType(String code) => switch (code) {
         'EXAMEN_SESSION' => 'Examen de session',
         'RATTRAPAGE' => 'Rattrapage',
-        'EXAMEN_DIPLO' => 'Examen de diplôme',
+        'EXAMEN_DIPLO' => 'Examen de fin de cycle',
         _ => code,
       };
 }
@@ -307,7 +307,7 @@ const List<(String, int, int, String)> baremeLmd = [
 Color couleurMention(String mention) => switch (mention) {
       'Excellent' => AppTheme.statutVert,
       'Très Bien' => AppTheme.statutBleu,
-      'Bien' => AppTheme.statutViolet,
+      'Bien' => AppTheme.statutBleu,
       'Assez Bien' => AppTheme.statutOrange,
       _ => AppTheme.statutRouge,
     };
@@ -327,7 +327,13 @@ class BaremesScreen extends StatelessWidget {
       messageVide: 'Aucun barème personnalisé.',
       charger: () => service.baremes(professeurId),
       optionsDynamiques: {
-        'coursId': () => _optionsCours(service, professeurId),
+        'coursId': () async {
+          final options = await _optionsCours(service, professeurId);
+          for (final b in await service.baremes(professeurId)) {
+            options.remove(b.texte('coursId'));
+          }
+          return options;
+        },
       },
       entete: (context) => const _CarteBaremeLmd(),
       description: DescriptionFiche(
@@ -337,11 +343,14 @@ class BaremesScreen extends StatelessWidget {
           final cours = f.texte('coursNom', alias: const ['coursTitre']);
           return cours.isEmpty ? 'Tous vos cours' : 'Cours : $cours';
         },
+        statut: (f) => f.booleen('doublon')
+            ? ('Doublon non appliqué : à supprimer', AppTheme.statutRouge)
+            : null,
         details: (f) => [
           LigneDetail(
             libelle: 'Pondération',
-            valeur: 'TP ${f.entier('ponderationTP', defaut: 30)} % · '
-                'Interro ${f.entier('ponderationInterro', defaut: 20)} % · '
+            valeur: 'TP ${f.entier('ponderationTP', defaut: 30)} %, '
+                'Interro ${f.entier('ponderationInterro', defaut: 20)} %, '
                 'Examen ${f.entier('ponderationExamen', defaut: 50)} %',
           ),
         ],
@@ -379,7 +388,6 @@ class BaremesScreen extends StatelessWidget {
       actions: [
         ActionFiche(
           libelle: 'Modifier',
-          icone: Icons.edit_rounded,
           executer: (context, fiche) => _modifier(context, service, fiche),
         ),
       ],
@@ -482,12 +490,11 @@ class _CarteBaremeLmd extends StatelessWidget {
         children: [
           const EnteteSection(
             titre: 'Barème LMD officiel (référence)',
-            icone: Icons.school_rounded,
           ),
           Text(
-            'Échelle nationale RDC — sur 20 points',
+            'Échelle nationale RDC : sur 20 points',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textMutedOf(context),
             ),
           ),
@@ -523,7 +530,7 @@ class GridViewMentions extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: fond,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(4),
               ),
               child: Column(
                 children: [
@@ -531,7 +538,7 @@ class GridViewMentions extends StatelessWidget {
                     '$min–$max',
                     style: TextStyle(
                       fontSize: 19,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       color: accent,
                     ),
                   ),
@@ -539,7 +546,7 @@ class GridViewMentions extends StatelessWidget {
                     mention,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: accent,
                     ),
@@ -547,7 +554,7 @@ class GridViewMentions extends StatelessWidget {
                   Text(
                     'Grade $grade',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 14,
                       color: AppTheme.texteMuteSur(context, fond),
                     ),
                   ),

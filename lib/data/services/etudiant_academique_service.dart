@@ -3,6 +3,8 @@ import 'dart:collection';
 import 'package:dio/dio.dart';
 
 import '../../core/constants/api_endpoints.dart';
+import '../../core/errors/api_exception.dart';
+import '../../domain/entities/user.dart';
 import '../../core/utils/fichiers.dart';
 import 'appel_api.dart';
 
@@ -93,10 +95,7 @@ class EtudiantAcademiqueService extends ServiceApi {
         contexte: 'Vos relevés n\'ont pas pu être chargés.',
       );
 
-  Future<Fiche> bulletinDeliberation(String inscriptionId) =>
-      ficheDe(ApiEndpoints.deliberationBulletin(inscriptionId));
-
-  /// UE en dette : à valider avant l'obtention du diplôme.
+  /// UE en dette : à valider avant la fin du cycle.
   Future<List<Fiche>> dettesUe(String inscriptionId) =>
       listeDe(ApiEndpoints.deliberationDettes(inscriptionId));
 
@@ -121,10 +120,43 @@ class EtudiantAcademiqueService extends ServiceApi {
         contexte: 'Votre parcours n\'a pas pu être chargé.',
       );
 
+  /// Cours que le jury renvoie en seconde session ; vide s'il n'y en a pas.
+  Future<List<Fiche>> coursARepasser(String inscriptionId, String annee) =>
+      listeDe(ApiEndpoints.deliberationCoursARepasser(inscriptionId, annee));
+
+  /// Résultats semestriels proclamés avant la délibération de fin d'année.
+  Future<List<Fiche>> resultatsSemestriels(String inscriptionId) =>
+      listeDe(ApiEndpoints.deliberationSemestres(inscriptionId));
+
   Future<List<Fiche>> recours(String utilisateurId) => listeDe(
         ApiEndpoints.etudiantRecours(utilisateurId),
         contexte: 'Vos recours n\'ont pas pu être chargés.',
       );
+
+  /// Le délai de 72 heures : le serveur seul dit s'il est ouvert.
+  Future<Fiche> ouvertureRecours(String utilisateurId) =>
+      ficheDe(ApiEndpoints.etudiantRecoursOuverture(utilisateurId));
+
+  Future<Fiche> introduireRecours(
+    String utilisateurId, {
+    required String type,
+    required String coursId,
+    required String description,
+    FichierChoisi? pieceJointe,
+  }) async =>
+      poster(
+        ApiEndpoints.etudiantRecours(utilisateurId),
+        corps: FormData.fromMap({
+          'type': type,
+          'coursId': coursId,
+          'description': description,
+          if (pieceJointe != null) 'pieceJointe': await _joindre(pieceJointe),
+        }),
+        contexte: 'Le recours n\'a pas pu être introduit.',
+      );
+
+  static Future<MultipartFile> _joindre(FichierChoisi f) =>
+      MultipartFile.fromFile(f.chemin, filename: f.nom);
 
   /// Cours de l'étudiant vus depuis son identifiant UTILISATEUR (et non son
   /// inscription) : c'est la route qu'appelle le formulaire de recours pour
@@ -151,6 +183,7 @@ class EtudiantAcademiqueService extends ServiceApi {
   }
 
   Future<Fiche> soumettreTravail({
+    required String inscriptionId,
     required String travailId,
     required String cheminFichier,
     required String nomFichier,
@@ -158,6 +191,7 @@ class EtudiantAcademiqueService extends ServiceApi {
   }) async {
     final formulaire = FormData.fromMap({
       'travailId': travailId,
+      'inscriptionId': inscriptionId,
       'commentaire': ?commentaire,
       'fichier': await MultipartFile.fromFile(
         cheminFichier,
@@ -172,63 +206,96 @@ class EtudiantAcademiqueService extends ServiceApi {
     );
   }
 
-  Future<Fiche> tfc(String inscriptionId) => ficheDe(
+  /// `{tfc: {…}, chapitres: […], commentaires: […]}`, ou une fiche vide tant
+  /// qu'aucun sujet n'est attribué (le serveur répond alors 404).
+  Future<Fiche> tfc(String inscriptionId) => _videSi404(ficheDe(
         ApiEndpoints.etudiantTfc(inscriptionId),
-        contexte: 'Votre TFC n\'a pas pu être chargé.',
+        contexte: 'Votre travail de fin de cycle n\'a pas pu être chargé.',
+      ));
+
+  static Future<Fiche> _videSi404(Future<Fiche> lecture) async {
+    try {
+      return await lecture;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return const Fiche({});
+      rethrow;
+    }
+  }
+
+  /// `{niveau, cycle, travail, finDeCycle}` ; `travail` est nul pour une année
+  /// sans travail de fin de cycle.
+  Future<Fiche> niveau(String inscriptionId) =>
+      ficheDe(ApiEndpoints.etudiantNiveau(inscriptionId));
+
+  Future<Fiche> deposerChapitre({
+    required String inscriptionId,
+    required String chapitreId,
+    required FichierChoisi fichier,
+  }) async =>
+      poster(
+        ApiEndpoints.etudiantTfcDepot(inscriptionId),
+        corps: FormData.fromMap({
+          'chapitreId': chapitreId,
+          'fichier': await _joindre(fichier),
+        }),
+        contexte: 'Le dépôt du chapitre a échoué.',
       );
 
-  Future<Fiche> deposerTfc({
-    required String inscriptionId,
-    required String cheminFichier,
-    required String nomFichier,
-    String? titre,
-  }) async {
-    final formulaire = FormData.fromMap({
-      'titre': ?titre,
-      'fichier': await MultipartFile.fromFile(
-        cheminFichier,
-        filename: nomFichier,
-      ),
-    });
+  /// Vide tant que l'étudiant n'a pas déclaré de stage (404 du serveur).
+  Future<Fiche> stage(String inscriptionId) => _videSi404(ficheDe(
+        ApiEndpoints.etudiantStage(inscriptionId),
+        contexte: 'Votre stage n\'a pas pu être chargé.',
+      ));
 
+  Future<Fiche> declarerStage(
+    String inscriptionId,
+    Map<String, dynamic> valeurs,
+  ) async {
+    final convention = valeurs['convention'];
     return poster(
-      ApiEndpoints.etudiantTfcDepot(inscriptionId),
-      corps: formulaire,
-      contexte: 'Le dépôt du TFC a échoué.',
+      ApiEndpoints.etudiantStage(inscriptionId),
+      corps: FormData.fromMap({
+        for (final e in valeurs.entries)
+          if (e.key != 'convention' && e.value != null) e.key: e.value,
+        if (convention is FichierChoisi)
+          'convention': await _joindre(convention),
+      }),
+      contexte: 'Votre stage n\'a pas pu être enregistré.',
     );
   }
 
-  Future<Fiche> stage(String inscriptionId) => ficheDe(
-        ApiEndpoints.etudiantStage(inscriptionId),
-        contexte: 'Votre stage n\'a pas pu être chargé.',
-      );
-
   Future<List<Fiche>> offresStages() => listeDe(ApiEndpoints.stagesOffres);
 
-  Future<Fiche> postulerStage(String offreId, {String? lettre}) => poster(
+  Future<Fiche> postulerStage(String offreId, String inscriptionId) => poster(
         ApiEndpoints.stagesPostuler(offreId),
-        corps: lettre != null ? {'lettreMotivation': lettre} : null,
+        corps: {'inscriptionId': int.tryParse(inscriptionId)},
         contexte: 'Votre candidature n\'a pas pu être envoyée.',
       );
 
   Future<Fiche> deposerRapportStage({
     required String inscriptionId,
-    required String cheminFichier,
-    required String nomFichier,
-  }) async {
-    final formulaire = FormData.fromMap({
-      'fichier': await MultipartFile.fromFile(
-        cheminFichier,
-        filename: nomFichier,
-      ),
-    });
+    required String stageId,
+    required FichierChoisi fichier,
+  }) async =>
+      poster(
+        ApiEndpoints.etudiantStageRapport(inscriptionId),
+        corps: FormData.fromMap({
+          'stageId': stageId,
+          'rapport': await _joindre(fichier),
+        }),
+        contexte: 'Le rapport de stage n\'a pas pu être déposé.',
+      );
 
-    return poster(
-      ApiEndpoints.etudiantStageRapport(inscriptionId),
-      corps: formulaire,
-      contexte: 'Le rapport de stage n\'a pas pu être déposé.',
-    );
-  }
+  /// Situation de réinscription : `{etat, promotion, filiere, annee, frais}`.
+  Future<Fiche> reinscription(String inscriptionId) => ficheDe(
+        ApiEndpoints.etudiantReinscription(inscriptionId),
+        contexte: 'Votre réinscription n\'a pas pu être chargée.',
+      );
+
+  /// Heures de la vacation, ou une fiche vide si l'établissement ne les a pas
+  /// fixées.
+  Future<Fiche> plageHoraire(String inscriptionId) =>
+      ficheDe(ApiEndpoints.etudiantPlageHoraire(inscriptionId));
 
   // ─── Évaluation des enseignants ────────────────────────────
 
@@ -322,7 +389,7 @@ class EtudiantAcademiqueService extends ServiceApi {
     return poster(
       ApiEndpoints.documentsInscription(inscriptionId),
       corps: formulaire,
-      contexte: 'Le document n\'a pas pu être téléversé.',
+      contexte: 'Le document n\'a pas pu être envoyé.',
     );
   }
 
@@ -382,6 +449,19 @@ class EtudiantAcademiqueService extends ServiceApi {
   Future<Fiche> soumettreDemande(String demandeId) =>
       poster(ApiEndpoints.demandeSoumettre(demandeId));
 
+  Future<void> annulerDemande(String demandeId) =>
+      supprimer(ApiEndpoints.demande(demandeId));
+
+  Future<Fiche> joindreADemande(String demandeId, FichierChoisi fichier) async =>
+      poster(
+        ApiEndpoints.demandePiecesJointes(demandeId),
+        corps: FormData.fromMap({
+          'typePiece': 'AUTRE',
+          'fichier': await _joindre(fichier),
+        }),
+        contexte: 'La pièce jointe n\'a pas pu être envoyée.',
+      );
+
   /// Les demandes de transfert de l'étudiant connecté.
   ///
   /// `/mon-dossier` et non `/demandes` : la seconde est réservée aux rôles
@@ -430,6 +510,12 @@ class EtudiantAcademiqueService extends ServiceApi {
   Future<List<Fiche>> mesVacations(String etudiantId) =>
       listeDe(ApiEndpoints.vacationsInscriptionsEtudiant(etudiantId));
 
+  /// `{total, enAttente, execute, rejete, …, demandes: […]}`.
+  Future<Fiche> remboursements(String etudiantId) => ficheDe(
+        ApiEndpoints.remboursementsEtudiant(etudiantId),
+        contexte: 'Vos remboursements n\'ont pas pu être chargés.',
+      );
+
   Future<List<Fiche>> equivalences(String utilisateurId) =>
       listeDe(ApiEndpoints.equivalencesEtudiant(utilisateurId));
 
@@ -475,29 +561,37 @@ class EtudiantAcademiqueService extends ServiceApi {
   Future<void> annulerEquivalence(String id) =>
       supprimer(ApiEndpoints.equivalence(id));
 
-  /// Recours contre une délibération. Distinct de [recours] : celui-ci porte
-  /// sur une décision de jury, l'autre sur une note.
-  Future<List<Fiche>> recoursDeliberation(String etudiantId) =>
-      listeDe(ApiEndpoints.recoursEtudiant(etudiantId));
-
-  Future<Fiche> deposerRecoursDeliberation(
-    String etudiantId,
-    Map<String, dynamic> donnees,
-  ) =>
-      poster(
-        ApiEndpoints.recoursEtudiant(etudiantId),
-        corps: donnees,
-        contexte: 'Le recours n\'a pas pu être déposé.',
-      );
-
   // ─── Dossier social et bourse ──────────────────────────────
 
-  Future<List<Fiche>> dossiersSociaux(String etudiantId) =>
-      listeDe(ApiEndpoints.socialDossiersEtudiant(etudiantId));
+  /// Numéro de dossier étudiant, lu sur l'inscription si la session ouverte
+  /// avant la mise à jour ne le porte pas.
+  Future<String> etudiantIdDe(User? user) async {
+    final connu = user?.etudiantId ?? '';
+    if (connu.isNotEmpty) return connu;
+    final id = (await inscription(user?.inscriptionId ?? '')).texte('etudiantId');
+    if (id.isEmpty) {
+      throw const ApiException(
+        'Votre compte n\'est rattaché à aucun dossier étudiant.',
+      );
+    }
+    return id;
+  }
 
-  Future<Fiche> deposerDossierSocial(Map<String, dynamic> donnees) => poster(
+  /// UN dossier par étudiant ; vide tant qu'il n'en a pas (404 du serveur).
+  Future<Fiche> dossierSocial(String etudiantId) => _videSi404(ficheDe(
+        ApiEndpoints.socialDossiersEtudiant(etudiantId),
+        contexte: 'Votre dossier social n\'a pas pu être chargé.',
+      ));
+
+  Future<Fiche> deposerDossierSocial(
+    Map<String, dynamic> donnees, {
+    required String etudiantId,
+    required String inscriptionId,
+  }) =>
+      poster(
         ApiEndpoints.socialDossiers,
         corps: donnees,
+        parametres: {'etudiantId': etudiantId, 'inscriptionId': inscriptionId},
         contexte: 'Le dossier social n\'a pas pu être déposé.',
       );
 

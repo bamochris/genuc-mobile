@@ -38,7 +38,7 @@ void main() {
       for (final role in ['ETUDIANT', 'PROFESSEUR']) {
         final barre = MenuPortail.barreBasse(role);
         expect(barre, isNotEmpty, reason: 'Barre basse vide pour $role.');
-        for (final (destination, _) in barre) {
+        for (final (destination, _, _) in barre) {
           expect(
             MenuPortail.destination(destination.chemin),
             isNotNull,
@@ -54,7 +54,7 @@ void main() {
       // à l'autre : une racine qui ne préfixe pas éteint l'onglet à la
       // première navigation.
       for (final role in ['ETUDIANT', 'PROFESSEUR']) {
-        for (final (destination, racine) in MenuPortail.barreBasse(role)) {
+        for (final (destination, racine, _) in MenuPortail.barreBasse(role)) {
           expect(
             destination.chemin == racine ||
                 destination.chemin.startsWith('$racine/'),
@@ -76,18 +76,22 @@ void main() {
       }
     });
 
-    test('un module retrouve les chemins de ses volets', () {
-      final module = MenuPortail.moduleDe('ETUDIANT', '/etudiant/bulletins');
-      expect(module, isNotNull);
-      expect(module!.cle, 'resultats');
-      expect(
-        module.destinations.map((d) => d.chemin),
-        contains('/etudiant/parcours'),
-      );
-
-      // Un lien simple n'appartient à aucun module : pas de pastilles à
-      // afficher au-dessus de lui.
-      expect(MenuPortail.moduleDe('ETUDIANT', '/etudiant/horaire'), isNull);
+    test('les entrées retirées le restent, leurs écrans aussi restent', () {
+      const retirees = [
+        '/etudiant/vie-universitaire',
+        '/etudiant/emploi',
+        '/etudiant/equivalences-diplomes',
+        '/etudiant/evaluer-mes-cours',
+        '/professeur/mon-evaluation',
+      ];
+      final menus = [
+        for (final role in ['ETUDIANT', 'PROFESSEUR'])
+          ...MenuPortail.toutes(role).map((d) => d.chemin),
+      ];
+      for (final chemin in retirees) {
+        expect(menus, isNot(contains(chemin)));
+        expect(MenuPortail.destination(chemin), isNotNull);
+      }
     });
   });
 
@@ -177,8 +181,6 @@ void main() {
       '/etudiant/supports',
       '/etudiant/horaire',
       '/etudiant/presences',
-      '/etudiant/presences/scanner',
-      '/etudiant/presences/marquer',
       '/etudiant/resultats',
       '/etudiant/bulletins',
       '/etudiant/parcours',
@@ -190,7 +192,6 @@ void main() {
       '/etudiant/demande-changement-vacation',
       '/etudiant/demandes-academiques',
       '/etudiant/attestations',
-      '/etudiant/equivalences-diplomes',
       '/etudiant/bibliotheque',
       '/etudiant/messagerie',
       '/etudiant/profil',
@@ -239,7 +240,6 @@ void main() {
       '/professeur/bibliotheque',
       '/professeur/parametres',
       '/professeur/documents/contrats',
-      '/professeur/mon-evaluation',
     ];
 
     test('le portail étudiant couvre tous les chemins du web', () {

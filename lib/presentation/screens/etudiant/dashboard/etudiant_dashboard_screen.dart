@@ -3,390 +3,334 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/calendrier_academique.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/utils/responsive.dart';
 import '../../../../data/models/etudiant/dashboard_data_backend.dart';
 import '../../../../data/models/etudiant/paiement.dart';
+import '../../../../data/services/appel_api.dart';
+import '../../../../data/services/commun_service.dart';
+import '../../../../data/services/etudiant_academique_service.dart';
 import '../../../navigation/portail_shell.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/devise_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../widgets/portail_widgets.dart';
-import 'widgets/dashboard_widgets.dart';
+import '../horaire/horaire_screen.dart' show LigneSeance;
 
-/// Écran complet du dashboard étudiant
+/// Accueil de l'étudiant : le jour, l'argent et ce qui l'attend.
 class EtudiantDashboardScreen extends StatefulWidget {
   const EtudiantDashboardScreen({super.key});
 
   @override
-  State<EtudiantDashboardScreen> createState() => _EtudiantDashboardScreenState();
+  State<EtudiantDashboardScreen> createState() =>
+      _EtudiantDashboardScreenState();
 }
 
 class _EtudiantDashboardScreenState extends State<EtudiantDashboardScreen> {
+  // `null` : pas encore lu, ou lecture en échec. L'écran le dit au lieu
+  // d'annoncer une journée sans cours.
+  List<Fiche>? _horaire;
+  Fiche? _calendrier;
+  List<Fiche>? _travaux;
+  List<Fiche>? _pieces;
+  bool _lu = false;
+
   @override
   void initState() {
     super.initState();
-    // Après la frame, jamais pendant : le chargement fait notifier
-    // `StudentProvider` dès sa première ligne, et une notification émise
-    // pendant la construction de l'arbre lève « setState() called during
-    // build » — l'écran d'accueil s'ouvrait sur cette erreur.
     WidgetsBinding.instance.addPostFrameCallback((_) => _charger());
   }
 
   Future<void> _charger() async {
-    final studentProvider = context.read<StudentProvider>();
-    final authProvider = context.read<AuthProvider>();
-    final inscriptionId = authProvider.user?.inscriptionId;
+    final id = context.read<AuthProvider>().user?.inscriptionId ?? '';
+    if (id.isEmpty) return;
+    final service = context.read<EtudiantAcademiqueService>();
+    final commun = context.read<CommunService>();
 
-    if (inscriptionId != null && inscriptionId.isNotEmpty) {
-      await studentProvider.loadEssentiels(inscriptionId);
+    Future<T?> ouNul<T>(Future<T> lecture) async {
+      try {
+        return await lecture;
+      } on ApiException {
+        return null;
+      }
+    }
+
+    final (_, horaire, calendrier, travaux, pieces) = await (
+      context.read<StudentProvider>().loadEssentiels(id),
+      ouNul(service.horaire(id)),
+      ouNul(commun.calendrier()),
+      ouNul(service.travaux(id)),
+      ouNul(service.piecesExigees()),
+    ).wait;
+    if (!mounted) return;
+    setState(() {
+      _horaire = horaire;
+      _calendrier = calendrier;
+      _travaux = travaux;
+      _pieces = pieces;
+      _lu = true;
+    });
+  }
+
+  Future<void> _choisirVacation(int vacationId) async {
+    final id = context.read<AuthProvider>().user?.inscriptionId;
+    if (id == null) return;
+    final messager = ScaffoldMessenger.of(context);
+    try {
+      await context.read<StudentProvider>().choisirVacation(id, vacationId);
+      messager.showSnackBar(
+        const SnackBar(content: Text('Vacation enregistrée.')),
+      );
+    } on ApiException catch (e) {
+      messager.showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: AppTheme.error),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final studentProvider = context.watch<StudentProvider>();
+    final etudiant = context.watch<StudentProvider>();
+    final d = etudiant.dashboard;
 
-    // `PagePortail` et non un `GenucScaffold` nu : c'est par lui que la page
-    // reçoit le tiroir, la barre basse et les actions globales du portail.
-    // Construire son propre échafaudage la coupait de la navigation — et
-    // dupliquait la bascule de thème, désormais posée une seule fois par le
-    // shell.
     return PagePortail(
-      titre: 'Tableau de bord',
+      titre: 'Accueil',
       onRafraichir: _charger,
-      corps: studentProvider.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : studentProvider.error != null
-              ? _ErreurState(
-                  message: studentProvider.error!,
-                  onRetry: _charger,
-                )
-              : studentProvider.dashboard != null
-                  ? _ContenuDashboard(
-                      dashboardData: studentProvider.dashboard!,
-                      situation: studentProvider.situationFinanciere,
-                    )
-                  : _ContenuVide(),
-    );
-  }
-}
-
-class _ContenuDashboard extends StatelessWidget {
-  final DashboardData dashboardData;
-  final SituationFinanciere? situation;
-
-  const _ContenuDashboard({
-    required this.dashboardData,
-    this.situation,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Même ordre que le portail web : bienvenue → situation financière →
-    // dettes TachPay → cours du jour → actions rapides → progression →
-    // notifications + événements.
-    return RefreshIndicator(
-      onRefresh: () async {
-        final studentProvider = context.read<StudentProvider>();
-        final authProvider = context.read<AuthProvider>();
-        final inscriptionId = authProvider.user?.inscriptionId;
-        if (inscriptionId != null) {
-          await studentProvider.loadEssentiels(inscriptionId);
-        }
-      },
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          WelcomeCard(dashboardData: dashboardData),
-          if (!dashboardData.vacationChoisie && dashboardData.vacationsDisponibles.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            VacationChoiceCard(
-              dashboardData: dashboardData,
-              onVacationChoisie: (vId) async {
-                final studentProvider = context.read<StudentProvider>();
-                final authProvider = context.read<AuthProvider>();
-                final inscriptionId = authProvider.user?.inscriptionId;
-                if (inscriptionId != null) {
-                  final messenger = ScaffoldMessenger.of(context);
-                  try {
-                    await studentProvider.choisirVacation(inscriptionId, vId);
-                    messenger.showSnackBar(
-                      const SnackBar(
-                        content: Text('Vacation enregistrée avec succès !'),
-                        backgroundColor: AppTheme.accent, // confirmation : bleu, jamais vert
-                      ),
-                    );
-                  } on ApiException catch (e) {
-                    // Le serveur dit pourquoi : vacation déjà choisie, ou
-                    // fermée à la promotion.
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text(e.message),
-                        backgroundColor: AppTheme.error,
-                      ),
-                    );
-                  }
-                }
-              },
-            ),
-          ],
-          const SizedBox(height: 24),
-          StatsCard(dashboardData: dashboardData),
-          const SizedBox(height: 24),
-          if (situation != null) ...[
-            SituationFinanciereCard(situation: situation!),
-            const SizedBox(height: 24),
-          ],
-          if (dashboardData.hasDebts) ...[
-            DettesCard(dashboardData: dashboardData),
-            const SizedBox(height: 24),
-          ],
-          if (dashboardData.prochainsCours.isNotEmpty) ...[
-            CoursDuJourCard(dashboardData: dashboardData),
-            const SizedBox(height: 24),
-          ],
-          if (dashboardData.emploiTemps != null && dashboardData.emploiTemps!.isNotEmpty) ...[
-            HoraireSemaineCard(dashboardData: dashboardData),
-            const SizedBox(height: 24),
-          ],
-          _ActionsRapides(dashboardData: dashboardData),
-          const SizedBox(height: 24),
-          ProgressionAcademiqueCard(
-            dashboardData: dashboardData,
-            situation: situation,
-          ),
-          const SizedBox(height: 24),
-          if (dashboardData.notifications.isNotEmpty) ...[
-            NotificationsCard(dashboardData: dashboardData),
-            const SizedBox(height: 24),
-          ],
-          EvenementsCard(evenements: dashboardData.prochainsExamens),
-        ],
+      corps: EtatRequete(
+        chargement: etudiant.isLoading,
+        erreur: etudiant.error,
+        vide: d == null,
+        messageVide: 'Vos informations académiques apparaîtront ici.',
+        onReessayer: _charger,
+        enfant: d == null
+            ? const SizedBox.shrink()
+            : _contenu(context, d, etudiant.situationFinanciere),
       ),
     );
   }
-}
 
-class _ActionsRapides extends StatelessWidget {
-  final DashboardData dashboardData;
+  Widget _contenu(
+    BuildContext context,
+    DashboardData d,
+    SituationFinanciere? situation,
+  ) {
+    final devise = context.watch<DeviseProvider>().devise;
+    final echeance = prochaineEcheance(situation?.dettes ?? const []);
 
-  const _ActionsRapides({
-    required this.dashboardData,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Mêmes actions que la grille `QuickActionsGrid` du portail web, dans le
-    // même ordre. Chacune vise un chemin de la table de routes : c'est le
-    // portail qui ouvre l'écran, pas la tuile qui pousse une classe — huit
-    // d'entre elles renvoyaient « écran à venir » alors que la destination
-    // existait.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ListView(
+      padding: Responsive.margePage(context),
+      physics: const AlwaysScrollableScrollPhysics(),
       children: [
+        Text(d.nomComplet, style: Theme.of(context).textTheme.titleLarge),
         Text(
-          'Actions rapides',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
+          [d.classe, d.anneeAcademique].where((t) => t.isNotEmpty).join(', '),
+          style: TextStyle(
+            fontSize: 15,
+            color: AppTheme.textSecondaryOf(context),
           ),
         ),
         const SizedBox(height: 12),
-        GridView.count(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: 2,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 1.2,
-          children: [
-            _ActionTile(
-              icon: Icons.payment_rounded,
-              label: 'Payer mes frais',
-              color: AppTheme.success,
-              chemin: '/etudiant/frais',
+        if (echeance != null)
+          Avertissement(
+            texte: '${echeance.libelle} à payer '
+                '${echeance.estEnRetard ? 'depuis le' : 'avant le'} '
+                '${formatDate(echeance.dateEcheance)} : '
+                '${formatMontant(echeance.reste, devise)}.',
+          ),
+        if (!d.vacationChoisie && d.vacationsDisponibles.isNotEmpty) ...[
+          _ChoixVacation(
+            vacations: d.vacationsDisponibles,
+            onChoisir: _choisirVacation,
+          ),
+          const SizedBox(height: 12),
+        ],
+        _coursDuJour(context),
+        const SizedBox(height: 12),
+        RangeeKpi(
+          tuiles: [
+            TuileKpi(
+              libelle: 'Moyenne',
+              valeur: d.resultatsRetenus || d.moyenneGenerale <= 0
+                  ? '–'
+                  : '${d.moyenneGenerale.toStringAsFixed(1).replaceAll('.', ',')}'
+                      ' / 20',
+              detail: d.resultatsRetenus ? 'Résultats retenus' : null,
+              onTap: () =>
+                  PortailScope.naviguer(context, '/etudiant/resultats'),
             ),
-            _ActionTile(
-              icon: Icons.download_rounded,
-              label: 'Relevés de cotes',
-              color: AppTheme.primary,
-              chemin: '/etudiant/bulletins',
+            TuileKpi(
+              libelle: 'Crédits validés',
+              valeur: d.resultatsRetenus ? '–' : '${d.creditsValides}',
+              onTap: () => PortailScope.naviguer(context, '/etudiant/parcours'),
             ),
-            _ActionTile(
-              icon: Icons.assessment_rounded,
-              label: 'Mes résultats',
-              color: AppTheme.warning,
-              chemin: '/etudiant/resultats',
+            TuileKpi(
+              libelle: 'Déjà payé',
+              valeur: _montant(situation, devise, (t) => t.paye,
+                  situation?.totalPaye),
+              onTap: () => PortailScope.naviguer(context, '/etudiant/frais'),
             ),
-            _ActionTile(
-              icon: Icons.menu_book_rounded,
-              label: 'Mes cours',
-              color: AppTheme.primary,
-              chemin: '/etudiant/mes-cours',
-            ),
-            _ActionTile(
-              icon: Icons.mail_rounded,
-              label: 'Messagerie',
-              color: AppTheme.info,
-              chemin: '/etudiant/messagerie',
-            ),
-            _ActionTile(
-              icon: Icons.person_rounded,
-              label: 'Mon profil',
-              color: AppTheme.primary,
-              chemin: '/etudiant/profil',
-            ),
-            _ActionTile(
-              icon: Icons.note_alt_rounded,
-              label: 'Demander attestation',
-              color: AppTheme.success,
-              chemin: '/etudiant/attestations',
-            ),
-            _ActionTile(
-              icon: Icons.gavel_rounded,
-              label: 'Recours',
-              color: AppTheme.errorText,
-              chemin: '/etudiant/recours',
+            TuileKpi(
+              libelle: 'Reste à payer',
+              valeur: _montant(situation, devise, (t) => t.reste,
+                  situation?.totalReste),
+              onTap: () => PortailScope.naviguer(context, '/etudiant/frais'),
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        _aFaire(context),
       ],
     );
   }
-}
 
-class _ActionTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final String chemin;
+  /// Des frais en plusieurs devises ne s'additionnent pas : un montant par
+  /// devise.
+  static String _montant(
+    SituationFinanciere? s,
+    String? devise,
+    double Function(TotauxDevise) lire,
+    double? total,
+  ) {
+    if (s == null || total == null) return '–';
+    if (s.parDevise.isEmpty) return formatMontant(total, devise);
+    return s.parDevise.entries
+        .map((e) => formatMontant(lire(e.value), e.key))
+        .join('\n');
+  }
 
-  const _ActionTile({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.chemin,
-  });
+  Widget _coursDuJour(BuildContext context) {
+    final aujourdhui = DateTime.now();
+    final suspension = _calendrier == null
+        ? null
+        : suspensionDuJour(_calendrier!, aujourdhui);
+    final seances = [
+      for (final s in _horaire ?? const <Fiche>[])
+        if (s.texte('jour').toUpperCase() == _jours[aujourdhui.weekday - 1] &&
+            (_calendrier == null ||
+                creneauALieu(_calendrier!, s.texte('semestre'), aujourdhui)))
+          s,
+    ]..sort((a, b) => a.texte('heureDebut').compareTo(b.texte('heureDebut')));
 
-  @override
-  Widget build(BuildContext context) {
-    // `accentLisible` éclaircit les couleurs sombres de marque (bleu nuit,
-    // rouge foncé) sur fond ardoise : sans lui, les icônes d'action
-    // disparaissaient en mode sombre.
-    final accent = AppTheme.accentLisible(context, color);
-
-    return InkWell(
-      onTap: () => PortailScope.naviguer(context, chemin),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: accent.withValues(alpha: 0.3),
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: accent, size: 32),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: accent,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+    return CartePortail(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const EnteteSection(titre: 'Cours d\'aujourd\'hui'),
+          if (!_lu)
+            const Text('Chargement de votre horaire…')
+          else if (_horaire == null)
+            const Text('Votre horaire n\'a pas pu être chargé.')
+          else if (suspension != null)
+            Text('Pas de cours aujourd\'hui : $suspension.')
+          else if (seances.isEmpty)
+            const Text('Aucun cours aujourd\'hui.')
+          else
+            for (final s in seances) LigneSeance(seance: s),
+        ],
       ),
     );
   }
-}
 
-class _ContenuVide extends StatelessWidget {
-  const _ContenuVide();
+  Widget _aFaire(BuildContext context) {
+    final travaux = [
+      for (final t in _travaux ?? const <Fiche>[])
+        if (t.texteOuNul('dateSoumission') == null) t,
+    ];
+    final pieces = [
+      for (final p in _pieces ?? const <Fiche>[])
+        if (p.booleen('obligatoire') && !p.booleen('fournie')) p,
+    ];
+    final incomplet = _lu && (_travaux == null || _pieces == null);
 
-  @override
-  Widget build(BuildContext context) {
-    return Center(
+    return CartePortail(
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.inbox_rounded,
-            size: 64,
-            color: AppTheme.textSecondaryOf(context),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Aucune donnée disponible',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: AppTheme.textSecondaryOf(context),
+          const EnteteSection(titre: 'À faire'),
+          for (final t in travaux.take(5))
+            LigneListe(
+              titre: 'Rendre : ${t.texte('titre', defaut: 'travail')}',
+              detail: [
+                t.texte('cours', alias: const ['coursTitre']),
+                if (t.texteOuNul('dateEcheance') != null)
+                  'avant le ${formatDate(t.texteOuNul('dateEcheance'))}',
+              ].where((v) => v.isNotEmpty).join(', '),
+              onTap: () => PortailScope.naviguer(context, '/etudiant/travaux'),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Vos informations académiques apparaîtront ici',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppTheme.textSecondaryOf(context),
+          for (final p in pieces)
+            LigneListe(
+              titre: 'Déposer : ${p.texte('libelle')}',
+              detail: 'Pièce demandée par l\'établissement',
+              onTap: () => PortailScope.naviguer(
+                  context, '/etudiant/profil/documents'),
             ),
-          ),
+          if (incomplet)
+            const Text('Une partie de la liste n\'a pas pu être chargée.')
+          else if (travaux.isEmpty && pieces.isEmpty)
+            Text(_lu ? 'Rien à faire pour le moment.' : 'Chargement…'),
         ],
       ),
     );
   }
 }
 
-class _ErreurState extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
+const _jours = [
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+  'SUNDAY',
+];
 
-  const _ErreurState({
-    required this.message,
-    required this.onRetry,
-  });
+/// La dette datée la plus proche encore due.
+FraisAcademique? prochaineEcheance(List<FraisAcademique> dettes) {
+  final dues = dettes
+      .where((f) => f.reste > 0 && f.dateEcheance.isNotEmpty)
+      .toList()
+    ..sort((a, b) => a.dateEcheance.compareTo(b.dateEcheance));
+  return dues.firstOrNull;
+}
+
+class _ChoixVacation extends StatefulWidget {
+  final List<VacationOptionDto> vacations;
+  final Future<void> Function(int) onChoisir;
+
+  const _ChoixVacation({required this.vacations, required this.onChoisir});
+
+  @override
+  State<_ChoixVacation> createState() => _ChoixVacationState();
+}
+
+class _ChoixVacationState extends State<_ChoixVacation> {
+  bool _envoi = false;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.error_rounded,
-              size: 64,
-              color: AppTheme.errorOf(context),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Erreur de chargement',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: AppTheme.errorOf(context),
-                fontWeight: FontWeight.bold,
+    return CartePortail(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const EnteteSection(titre: 'Choisissez votre vacation'),
+          const Text('Votre inscription n\'a pas encore de vacation. Elle '
+              'détermine votre classe et vos horaires.'),
+          for (final v in widget.vacations)
+            LigneListe(
+              titre: v.nom,
+              action: ElevatedButton(
+                onPressed: _envoi
+                    ? null
+                    : () async {
+                        setState(() => _envoi = true);
+                        await widget.onChoisir(v.id);
+                        if (mounted) setState(() => _envoi = false);
+                      },
+                child: const Text('Choisir'),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AppTheme.textSecondaryOf(context),
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            // Sans surcharge de fond : le bleu nuit imposé ici privait le
-            // bouton du libellé clair que le thème sombre lui associe, et
-            // « Réessayer » retombait à 1,15:1.
-            ElevatedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Réessayer'),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

@@ -23,7 +23,6 @@ void main() {
         chemin: '/professeur/mon-evaluation',
         libelle: 'Mon évaluation',
         icone: Icons.star_rounded,
-        couleur: const Color(0xFF185FA5),
         construire: (_) => const MonEvaluationScreen(),
       ),
       'PROFESSEUR',

@@ -87,7 +87,7 @@ class Paiement {
   }
 
   String get libelleMode {
-    if (modePaiement == null || modePaiement!.isEmpty) return '—';
+    if (modePaiement == null || modePaiement!.isEmpty) return '–';
     return modePaiement!.replaceAll('_', ' ');
   }
 }

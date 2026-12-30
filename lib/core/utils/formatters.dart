@@ -108,7 +108,7 @@ String formatMontant(num montant, [String? devise]) {
 
 /// Formate une date ISO (`2026-08-10` ou `2026-08-10T14:30:00`) en français.
 String formatDate(String? iso, {bool avecHeure = false}) {
-  if (iso == null || iso.isEmpty) return '—';
+  if (iso == null || iso.isEmpty) return '–';
   final date = DateTime.tryParse(iso);
   if (date == null) return iso;
 
@@ -125,7 +125,7 @@ String formatDate(String? iso, {bool avecHeure = false}) {
 /// Formate une date déjà décodée. Pendant de [formatDate] pour les valeurs
 /// tirées de `Fiche.date(...)`.
 String formatDateObjet(DateTime? date, {bool avecHeure = false}) {
-  if (date == null) return '—';
+  if (date == null) return '–';
   final jour = date.day.toString().padLeft(2, '0');
   final mois = date.month.toString().padLeft(2, '0');
   final base = '$jour/$mois/${date.year}';
@@ -157,7 +157,7 @@ String dateIsoDuJour() => DateTime.now().toIso8601String().substring(0, 10);
 
 /// Libellé lisible d'une mention, aligné sur `constants/mentions.js`.
 String libelleMention(String? mention) {
-  if (mention == null || mention.isEmpty) return '—';
+  if (mention == null || mention.isEmpty) return '–';
   switch (mention.toUpperCase()) {
     case 'EXCELLENCE':
       return 'Excellence';
@@ -184,3 +184,16 @@ String libelleMention(String? mention) {
 /// Toute mention sauf AJOURNE est une réussite (règle du portail web).
 bool estAjourne(String? mention) =>
     mention != null && mention.toUpperCase() == 'AJOURNE';
+
+/// Une classe se nomme par sa promotion, sa filière et TOUJOURS sa vacation.
+String classeTexte(String promotion, String filiere, [String vacation = '']) => [
+      [
+        promotion,
+        if (!promotion.toLowerCase().contains(filiere.toLowerCase())) filiere,
+      ].where((t) => t.isNotEmpty).join(' '),
+      vacation,
+    ].where((t) => t.isNotEmpty).join(', ');
+
+/// Le serveur écrit les heures « 16:00:00 » : les secondes n'apprennent rien.
+String sansSecondes(String texte) =>
+    texte.replaceAllMapped(RegExp(r'(\d{2}:\d{2}):\d{2}'), (m) => m[1]!);

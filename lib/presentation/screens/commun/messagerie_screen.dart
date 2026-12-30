@@ -202,10 +202,9 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
       titre: 'Messagerie',
       sousTitre: 'Échanges avec l\'établissement',
       onRafraichir: _charger,
-      floatingActionButton: FloatingActionButton.extended(
+      boutonPrincipal: ElevatedButton(
         onPressed: _composer,
-        icon: const Icon(Icons.edit_rounded),
-        label: const Text('Écrire'),
+        child: const Text('Écrire'),
       ),
       corps: EtatRequete(
         chargement: _chargement,
@@ -228,7 +227,7 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
               children: [
                 ChoiceChip(
                   label: Text(nbNonLus > 0
-                      ? 'Reçus (${recus.length} · $nbNonLus non lu${nbNonLus > 1 ? 's' : ''})'
+                      ? 'Reçus (${recus.length}, $nbNonLus non lu${nbNonLus > 1 ? 's' : ''})'
                       : 'Reçus (${recus.length})'),
                   selected: _onglet == _recu,
                   onSelected: (_) => setState(() => _onglet = _recu),
@@ -284,7 +283,7 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
                   padding: const EdgeInsets.only(right: 24),
                   decoration: BoxDecoration(
                     color: AppTheme.error.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                   child: Icon(Icons.delete_outline_rounded,
                       color: AppTheme.error, size: 26),
@@ -515,7 +514,7 @@ class _CarteMessage extends StatelessWidget {
                   message.texte('sujet', defaut: '(sans objet)'),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontSize: 14,
-                        fontWeight: nonLu ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: nonLu ? FontWeight.w700 : FontWeight.w600,
                       ),
                 ),
               ),
@@ -523,7 +522,7 @@ class _CarteMessage extends StatelessWidget {
               Text(
                 formatDate(message.texteOuNul('dateEnvoi')),
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 14,
                   color: AppTheme.textMutedOf(context),
                 ),
               ),
@@ -575,7 +574,7 @@ class _CarteMessage extends StatelessWidget {
                 ? 'À : ${message.texte('destinataireNom', defaut: 'Administration')}'
                 : 'De : ${message.texte('expediteurNom', defaut: 'Établissement')}',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textSecondaryOf(context),
             ),
           ),
@@ -585,7 +584,7 @@ class _CarteMessage extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textMutedOf(context),
             ),
           ),
@@ -673,9 +672,9 @@ class _FeuilleMessageState extends State<_FeuilleMessage> {
                   'À : ${message.texte('destinataireNom', defaut: 'Administration')}',
                   formatDate(message.texteOuNul('dateEnvoi'), avecHeure: true),
                   if (envoye) etatLectureEnvoi(message),
-                ].join(' · '),
+                ].join(', '),
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 14,
                   color: AppTheme.textMutedOf(context),
                 ),
               ),
@@ -692,14 +691,14 @@ class _FeuilleMessageState extends State<_FeuilleMessage> {
                     children: [
                       Text(
                         [
-                          'Dernière réponse — '
+                          'Dernière réponse : '
                               '${message.texte('reponseParNom', defaut: 'l\'établissement')}',
                           if (message.texteOuNul('dateReponse') != null)
                             formatDate(message.texteOuNul('dateReponse'),
                                 avecHeure: true),
                         ].join(', '),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.textSecondaryOf(context),
                         ),
@@ -731,7 +730,7 @@ class _FeuilleMessageState extends State<_FeuilleMessage> {
                       ? 'Envoi groupé : chaque destinataire vous répond individuellement.'
                       : 'Message automatique : il n\'attend pas de réponse.',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     color: AppTheme.textMutedOf(context),
                   ),
                 ),

@@ -132,7 +132,7 @@ class MesEtudiantsScreen extends StatelessWidget {
           LigneDetail(libelle: 'Promotion', valeur: f.texte('promotion')),
           LigneDetail(
             libelle: 'Vacation',
-            valeur: f.texte('vacation', defaut: '—'),
+            valeur: f.texte('vacation', defaut: '–'),
           ),
           LigneDetail(libelle: 'Filière', valeur: f.texte('filiere')),
         ],

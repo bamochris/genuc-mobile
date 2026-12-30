@@ -102,18 +102,11 @@ class _SupportsCoursScreenState extends State<SupportsCoursScreen> {
       titre: 'Syllabus',
       sousTitre: 'Documents mis à disposition des étudiants',
       onRafraichir: _charger,
-      floatingActionButton: _coursId == null
+      boutonPrincipal: _coursId == null
           ? null
-          : FloatingActionButton.extended(
+          : ElevatedButton(
               onPressed: _envoiEnCours ? null : _publier,
-              icon: _envoiEnCours
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.upload_file_rounded),
-              label: Text(_envoiEnCours ? 'Envoi…' : 'Ajouter'),
+              child: Text(_envoiEnCours ? 'Envoi…' : 'Ajouter'),
             ),
       corps: EtatRequete(
         chargement: _chargement,
@@ -334,7 +327,6 @@ class _CarteSupport extends StatelessWidget {
         children: [
           IconePlaque(
             icone: _icone(type),
-            couleur: AppTheme.statutBleu,
             taille: 40,
           ),
           const SizedBox(width: 12),
@@ -353,9 +345,9 @@ class _CarteSupport extends StatelessWidget {
                   [
                     type,
                     if (creeLe != null) formatDateObjet(creeLe),
-                  ].join(' · '),
+                  ].join(', '),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     color: AppTheme.textMutedOf(context),
                   ),
                 ),
@@ -365,7 +357,7 @@ class _CarteSupport extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       color: AppTheme.textSecondaryOf(context),
                     ),
                   ),

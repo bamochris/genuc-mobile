@@ -28,12 +28,69 @@ import 'package:dio/dio.dart';
 /// (pour `ficheDe`). Une seule charge utile satisfait les deux lectures, et
 /// une route ajoutée demain rend du contenu sans qu'on ait à y toucher.
 class ServeurSimule implements HttpClientAdapter {
+  static final _dettes = [
+    for (final retard in [false, true])
+      {
+        'id': retard ? 2 : 1,
+        'libelle': 'Minerval, 2e tranche',
+        'montant': 180,
+        'montantPaye': 60,
+        'reste': 120,
+        'dateEcheance': '2027-01-15',
+        'estEnRetard': retard,
+        'statut': 'PARTIEL',
+      },
+  ];
+
   /// Routes dont la FORME compte, parce qu'un modèle typé les analyse.
   ///
   /// L'ordre est significatif : la première expression qui accroche répond.
   /// `/api/professeur/presences/historique/{id}` doit donc précéder
   /// `/api/professeur/presences/{id}`, qui l'accrocherait sinon.
   static final List<(RegExp, dynamic)> _routes = [
+    // ─── Paiements de l'étudiant : des listes, sans quoi l'écran reste en
+    // erreur et l'audit de contraste ne mesure rien.
+    (
+      RegExp(r'/api/etudiant/frais/situation'),
+      {
+        'totalAttendu': 450,
+        'totalPaye': 270,
+        'totalReste': 180,
+        'pourcentage': 60,
+        'dettes': _dettes,
+      }
+    ),
+    (RegExp(r'/api/etudiant/frais/a-payer'), _dettes),
+    (
+      RegExp(r'/api/etudiant/frais/historique'),
+      [
+        for (final (i, statut) in ['VALIDE', 'EN_ATTENTE', 'REJETE'].indexed)
+          {
+            'id': i + 1,
+            'reference': 'BC-2026-014$i',
+            'type': 'Minerval, 1re tranche',
+            'montant': 90,
+            'devise': 'USD',
+            'datePaiement': '2026-11-03T09:10:00',
+            'statut': statut,
+            'modePaiement': 'ESPECES',
+          },
+      ]
+    ),
+    (
+      RegExp(r'/api/etudiant/portal/[^/]+/cours$'),
+      [
+        for (final p in [0, 20, 60, 90])
+          {
+            'id': p + 1,
+            'code': 'INF20$p',
+            'titre': 'Bases de données',
+            'credits': 6,
+            'professeur': 'Prof. Kabeya',
+            'progression': p,
+          },
+      ]
+    ),
     // ─── Tableau de bord professeur ───
     (
       RegExp(r'/api/professeur/stats/'),
@@ -485,7 +542,7 @@ class ServeurSimule implements HttpClientAdapter {
         'code': 'REF-00$i',
         'description': 'Description complète du dossier numéro $i, '
             'servie pour éprouver la lisibilité de la fiche.',
-        'sousTitre': 'L2 Informatique · Jour',
+        'sousTitre': 'L2 Informatique, Jour',
         'statut': statut,
         'etat': statut,
         'type': statut,

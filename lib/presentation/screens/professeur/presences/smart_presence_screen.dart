@@ -180,7 +180,7 @@ class _SmartPresenceProfesseurScreenState
               session?.salleNom,
               if (session?.dateDebut != null)
                 formatDate(session!.dateDebut, avecHeure: true),
-            ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+            ].whereType<String>().where((v) => v.isNotEmpty).join(', '),
             colonnes: [
               ColonneExport(
                 libelle: 'Nom et prénom',
@@ -250,7 +250,6 @@ class _SmartPresenceProfesseurScreenState
               const SizedBox(height: 20),
               const EnteteSection(
                 titre: 'Pointages',
-                icone: Icons.how_to_reg_rounded,
               ),
               if (_pointages.isEmpty)
                 Padding(
@@ -294,7 +293,7 @@ class _SmartPresenceProfesseurScreenState
               'horaire du jour.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: AppTheme.textSecondaryOf(context),
               ),
             ),
@@ -308,7 +307,6 @@ class _SmartPresenceProfesseurScreenState
       children: [
         const EnteteSection(
           titre: 'Séances du jour',
-          icone: Icons.today_rounded,
         ),
         for (final seance in _seancesDuJour) ...[
           CartePortail(
@@ -319,7 +317,7 @@ class _SmartPresenceProfesseurScreenState
                   '${seance['coursTitre'] ?? 'Séance'}',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                 ),
                 const SizedBox(height: 4),
@@ -328,9 +326,9 @@ class _SmartPresenceProfesseurScreenState
                     seance['salleNom'],
                     seance['heureDebut'],
                     seance['promotionLibelle'],
-                  ].where((v) => v != null && '$v'.isNotEmpty).join(' · '),
+                  ].where((v) => v != null && '$v'.isNotEmpty).join(', '),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     color: AppTheme.textSecondaryOf(context),
                   ),
                 ),
@@ -348,7 +346,7 @@ class _SmartPresenceProfesseurScreenState
                         child: Text(
                           _libelleDejaTenue(seance),
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 14,
                             fontWeight: FontWeight.w700,
                             color: AppTheme.statutVert,
                           ),
@@ -361,7 +359,7 @@ class _SmartPresenceProfesseurScreenState
                     'Une séance ne s\'ouvre qu\'une seule fois par jour. Pour '
                     'rattraper un oubli, utilisez la saisie manuelle.',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 14,
                       color: AppTheme.textSecondaryOf(context),
                     ),
                   ),
@@ -396,7 +394,7 @@ class _SmartPresenceProfesseurScreenState
                   session.coursTitre,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                 ),
                 const SizedBox(height: 4),
@@ -406,9 +404,9 @@ class _SmartPresenceProfesseurScreenState
                     session.promotionLibelle,
                     if (session.dateDebut != null)
                       formatDate(session.dateDebut, avecHeure: true),
-                  ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+                  ].whereType<String>().where((v) => v.isNotEmpty).join(', '),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     color: AppTheme.textSecondaryOf(context),
                   ),
                 ),
@@ -418,7 +416,6 @@ class _SmartPresenceProfesseurScreenState
           Pastille(
             texte: actif ? 'En cours' : _libelleStatut(session.statut),
             couleur: actif ? AppTheme.statutVert : AppTheme.statutNavy,
-            icone: actif ? Icons.circle_rounded : null,
           ),
         ],
       ),
@@ -445,7 +442,7 @@ class _SmartPresenceProfesseurScreenState
             '${session.qrValiditeSecondes} secondes.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textSecondaryOf(context),
             ),
           ),
@@ -491,30 +488,22 @@ class _SmartPresenceProfesseurScreenState
     return RangeeKpi(
       tuiles: [
         TuileKpi(
-          icone: Icons.check_circle_rounded,
           valeur: '${session.presents}',
           libelle: 'Présents',
           detail: 'sur ${session.totalAttendus}',
-          couleur: AppTheme.statutVert,
         ),
         TuileKpi(
-          icone: Icons.schedule_rounded,
           valeur: '${session.retards}',
           libelle: 'Retards',
-          couleur: AppTheme.statutOrange,
         ),
         TuileKpi(
-          icone: Icons.cancel_rounded,
           valeur: '${session.absents}',
           libelle: 'Absents',
-          couleur: AppTheme.statutRouge,
         ),
         TuileKpi(
-          icone: Icons.warning_amber_rounded,
           valeur: '${session.verificationsRequises}',
           libelle: 'À vérifier',
           detail: '${session.tentativesRefusees} refus',
-          couleur: AppTheme.statutViolet,
         ),
       ],
     );
@@ -730,7 +719,7 @@ class _CartePointage extends StatelessWidget {
                 Text(
                   '${pointage.distanceMetres!.round()} m',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 14,
                     color: AppTheme.textMutedOf(context),
                   ),
                 ),
@@ -738,7 +727,7 @@ class _CartePointage extends StatelessWidget {
                 Text(
                   formatDate(pointage.verifieA, avecHeure: true),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 14,
                     color: AppTheme.textMutedOf(context),
                   ),
                 ),
@@ -752,7 +741,7 @@ class _CartePointage extends StatelessWidget {
             Text(
               'À vérifier : ${pointage.motifVerification}',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 14,
                 color: AppTheme.accentLisible(context, AppTheme.warning),
               ),
             ),
@@ -762,7 +751,7 @@ class _CartePointage extends StatelessWidget {
             Text(
               'Refus : ${pointage.motifRefus}',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 14,
                 color: AppTheme.accentLisible(context, AppTheme.error),
               ),
             ),
@@ -795,7 +784,7 @@ class _Preuve extends StatelessWidget {
       children: [
         Icon(icone, size: 13, color: couleur),
         const SizedBox(width: 3),
-        Text(libelle, style: TextStyle(fontSize: 11, color: couleur)),
+        Text(libelle, style: TextStyle(fontSize: 14, color: couleur)),
       ],
     );
   }
@@ -864,7 +853,7 @@ class _QrPleinEcran extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'QR actif — change toutes les $validiteSecondes s',
+                          'QR actif : change toutes les $validiteSecondes s',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 14,
@@ -875,7 +864,7 @@ class _QrPleinEcran extends StatelessWidget {
                           reste,
                           style: const TextStyle(
                             color: Colors.white70,
-                            fontSize: 12,
+                            fontSize: 14,
                           ),
                         ),
                       ],

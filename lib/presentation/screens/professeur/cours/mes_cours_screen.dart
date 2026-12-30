@@ -79,7 +79,7 @@ class Creneau {
       if (jour != null && jour!.isNotEmpty) libelleJour(jour!),
       if (heures.isNotEmpty) heures,
       if (salle != null && salle!.isNotEmpty) salle,
-    ].join(' · ');
+    ].join(', ');
   }
 }
 
@@ -100,7 +100,7 @@ String libelleVolume(Fiche cours) {
       '${cours.entier('volumeHoraireAnnuel')} h/an',
     if (cours.entier('heures') > 0) '${cours.entier('heures')} h/sem',
   ];
-  return parts.isEmpty ? '— h' : parts.join(' · ');
+  return parts.isEmpty ? '– h' : parts.join(', ');
 }
 
 /// Couleur par niveau (`NIVEAU_COLORS` côté web).
@@ -108,7 +108,7 @@ Color couleurNiveau(String niveau) => switch (niveau) {
       'L1' => AppTheme.statutBleu,
       'L2' => AppTheme.statutVert,
       'L3' => AppTheme.statutOrange,
-      'M1' => AppTheme.statutViolet,
+      'M1' => AppTheme.statutBleu,
       'M2' => AppTheme.statutRouge,
       _ => AppTheme.statutNavy,
     };
@@ -298,6 +298,23 @@ class _MesCoursProfesseurScreenState extends State<MesCoursProfesseurScreen> {
     return nom == null || nom.isEmpty ? null : nom;
   }
 
+  /// Vacations des classes que le serveur attribue à CET enseignant : un
+  /// collègue peut tenir l'autre vacation du même cours.
+  Set<String> _vacationsAttribuees(Fiche cours) => {
+        for (final classe in cours.liste('classes'))
+          ?_typeParVacationId[classe.texte('vacationId')],
+      };
+
+  List<Creneau> _creneauxDe(Fiche cours) {
+    final tous = _creneauxParCours[cours.id] ?? const <Creneau>[];
+    final siennes = _vacationsAttribuees(cours);
+    if (siennes.isEmpty) return tous;
+    return tous.where((c) {
+      final type = _typeVacation(c);
+      return type == null || siennes.contains(type);
+    }).toList();
+  }
+
   List<Fiche> get _filtres {
     return _cours.where((c) {
       final terme = _recherche.toLowerCase();
@@ -309,8 +326,10 @@ class _MesCoursProfesseurScreenState extends State<MesCoursProfesseurScreen> {
       // Un cours est retenu dès qu'UN de ses créneaux est de la vacation
       // demandée : le même cours peut se donner en journée et en soirée.
       final vacation = _filtreVacation == null ||
-          (_creneauxParCours[c.id] ?? const <Creneau>[])
-              .any((cr) => _typeVacation(cr) == _filtreVacation);
+          (_vacationsAttribuees(c).isEmpty
+                  ? _creneauxDe(c).map(_typeVacation)
+                  : _vacationsAttribuees(c))
+              .contains(_filtreVacation);
       return correspond && statut && niveau && vacation;
     }).toList();
   }
@@ -381,7 +400,7 @@ class _MesCoursProfesseurScreenState extends State<MesCoursProfesseurScreen> {
       if (_filtreStatut != null) 'Statut $_filtreStatut',
       if (_recherche.isNotEmpty) 'Recherche « $_recherche »',
     ];
-    return parts.isEmpty ? null : parts.join(' · ');
+    return parts.isEmpty ? null : parts.join(', ');
   }
 
   @override
@@ -461,28 +480,20 @@ class _MesCoursProfesseurScreenState extends State<MesCoursProfesseurScreen> {
             RangeeKpi(
               tuiles: [
                 TuileKpi(
-                  icone: Icons.menu_book_rounded,
                   valeur: '${_cours.length}',
                   libelle: 'Total cours',
-                  couleur: AppTheme.statutBleu,
                 ),
                 TuileKpi(
-                  icone: Icons.check_circle_rounded,
                   valeur: '$publies',
                   libelle: 'Cours publiés',
-                  couleur: AppTheme.statutVert,
                 ),
                 TuileKpi(
-                  icone: Icons.groups_rounded,
                   valeur: '$totalEtudiants',
                   libelle: 'Total étudiants',
-                  couleur: AppTheme.statutOrange,
                 ),
                 TuileKpi(
-                  icone: Icons.workspace_premium_rounded,
                   valeur: '$credits',
                   libelle: 'Total crédits',
-                  couleur: AppTheme.statutViolet,
                 ),
               ],
             ),
@@ -545,7 +556,7 @@ class _MesCoursProfesseurScreenState extends State<MesCoursProfesseurScreen> {
               for (final cours in _filtres) ...[
                 _CarteCours(
                   cours: cours,
-                  creneaux: _creneauxParCours[cours.id] ?? const [],
+                  creneaux: _creneauxDe(cours),
                   libelleVacation: _libelleVacation,
                   onPublier: _peutPublier && !_publication
                       ? () => _publier(cours)
@@ -614,7 +625,6 @@ class _CarteCours extends StatelessWidget {
               Pastille(
                 texte: statut.$1,
                 couleur: statut.$2,
-                icone: statut.$3,
               ),
             ],
           ),
@@ -627,7 +637,7 @@ class _CarteCours extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontSize: 22,
                   height: 1.2,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                 ),
           ),
           if (cours.texte('description').isNotEmpty) ...[
@@ -637,7 +647,7 @@ class _CarteCours extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 color: AppTheme.textSecondaryOf(context),
               ),
             ),
@@ -678,7 +688,7 @@ class _CarteCours extends StatelessWidget {
                 // serveur ; `promotion` n'a jamais existé dans CoursResponse,
                 // et la ligne affichait « — » sur tous les cours.
                 texte: cours.texte('promotionLibelle',
-                    alias: const ['promotion', 'annee'], defaut: '—'),
+                    alias: const ['promotion', 'annee'], defaut: '–'),
                 couleur: teinteNiveau,
               ),
             ],
@@ -704,7 +714,7 @@ class _CarteCours extends StatelessWidget {
               'Ce cours est encore un brouillon : vos étudiants ne le voient '
               'pas.',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 14,
                 color: AppTheme.textSecondaryOf(context),
               ),
             ),
@@ -712,9 +722,7 @@ class _CarteCours extends StatelessWidget {
           ],
           Divider(color: AppTheme.borderOf(context), height: 1),
           const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          Wrap(
               children: [
                 // Une liste par classe : le Jour et le Soir ne se mélangent pas.
                 for (final classe in ClasseCours.parCle([cours]).values)
@@ -762,7 +770,6 @@ class _CarteCours extends StatelessWidget {
                 // suivi réel se lit sur les présences et sur « Travaux ».
               ],
             ),
-          ),
         ],
       ),
     );
@@ -790,7 +797,7 @@ class _Meta extends StatelessWidget {
         Text(
           texte,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 14,
             color: AppTheme.textMutedOf(context),
           ),
         ),
@@ -829,7 +836,7 @@ class _BlocCreneaux extends StatelessWidget {
             child: Text(
               'Aucun créneau à l\'emploi du temps.',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: AppTheme.textMutedOf(context),
               ),
             ),
@@ -859,7 +866,7 @@ class _BlocCreneaux extends StatelessWidget {
                         ? 'Horaire non précisé'
                         : creneau.libelleHoraire,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       color: AppTheme.textSecondaryOf(context),
                     ),
                   ),
@@ -869,7 +876,7 @@ class _BlocCreneaux extends StatelessWidget {
                   Pastille(
                     texte: libelleVacation(creneau)!,
                     couleur: libelleVacation(creneau) == 'Soir'
-                        ? AppTheme.statutViolet
+                        ? AppTheme.statutBleu
                         : AppTheme.statutVert,
                   ),
                 ],

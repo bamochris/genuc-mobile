@@ -178,10 +178,9 @@ class _DelegationsScreenState extends State<DelegationsScreen> {
       titre: 'Suppléance',
       sousTitre: 'Confier ses cours sans prêter son compte',
       onRafraichir: _charger,
-      floatingActionButton: FloatingActionButton.extended(
+      boutonPrincipal: ElevatedButton(
         onPressed: _ouvrirFormulaire,
-        icon: const Icon(Icons.person_add_alt_rounded),
-        label: const Text('Déléguer'),
+        child: const Text('Déléguer'),
       ),
       corps: EtatRequete(
         chargement: _chargement,
@@ -204,7 +203,6 @@ class _DelegationsScreenState extends State<DelegationsScreen> {
             const SizedBox(height: 16),
             const EnteteSection(
               titre: 'Ce que j\'ai confié',
-              icone: Icons.outbound_rounded,
             ),
             if (_confiees.isEmpty)
               _Vide(
@@ -224,7 +222,6 @@ class _DelegationsScreenState extends State<DelegationsScreen> {
             const SizedBox(height: 16),
             const EnteteSection(
               titre: 'Ce pour quoi j\'agis',
-              icone: Icons.inbox_rounded,
             ),
             if (_recues.isEmpty)
               _Vide(
@@ -269,11 +266,11 @@ class _RappelPrincipe extends StatelessWidget {
             child: Text(
               'Votre délégué se connecte avec SON compte : tout ce qu\'il fait '
               'porte son nom, et vous en gardez le journal. Une délégation a '
-              'toujours un terme — un an au plus — et vous pouvez la révoquer '
+              'toujours un terme, un an au plus, et vous pouvez la révoquer '
               'à tout moment. Le droit de saisir des notes reste fermé tant '
               'que vous ne l\'ouvrez pas.',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 height: 1.45,
                 color: AppTheme.textSecondaryOf(context),
               ),
@@ -296,7 +293,7 @@ class _Vide extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 4),
       child: Text(
         texte,
-        style: TextStyle(fontSize: 13, color: AppTheme.textMutedOf(context)),
+        style: TextStyle(fontSize: 14, color: AppTheme.textMutedOf(context)),
       ),
     );
   }
@@ -350,7 +347,7 @@ class _CarteDelegation extends StatelessWidget {
                   qui,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                 ),
               ),
@@ -434,7 +431,7 @@ class _Ligne extends StatelessWidget {
             child: Text(
               texte,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: couleur ?? AppTheme.textSecondaryOf(context),
               ),
             ),
@@ -604,7 +601,6 @@ class _NouvelleDelegationScreenState extends State<_NouvelleDelegationScreen> {
           ],
           const EnteteSection(
             titre: 'À qui',
-            icone: Icons.person_search_rounded,
           ),
           TextField(
             controller: _recherche,
@@ -644,14 +640,13 @@ class _NouvelleDelegationScreenState extends State<_NouvelleDelegationScreen> {
               title: Text(c.texte('nom', defaut: c.texte('email'))),
               subtitle: Text(
                 c.texte('email'),
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(fontSize: 14),
               ),
               onTap: () => setState(() => _delegue = c),
             ),
           const SizedBox(height: 16),
           const EnteteSection(
             titre: 'Sur quoi',
-            icone: Icons.menu_book_rounded,
           ),
           DropdownButtonFormField<String>(
             initialValue: _coursId,
@@ -673,7 +668,6 @@ class _NouvelleDelegationScreenState extends State<_NouvelleDelegationScreen> {
           const SizedBox(height: 16),
           const EnteteSection(
             titre: 'Jusqu\'à quand',
-            icone: Icons.date_range_rounded,
           ),
           Row(
             children: [
@@ -702,7 +696,7 @@ class _NouvelleDelegationScreenState extends State<_NouvelleDelegationScreen> {
             'cession de compte déguisée, elle survit à l\'absence qui l\'a '
             'motivée et personne ne pense à la fermer.',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 14,
               color: AppTheme.textMutedOf(context),
             ),
           ),
@@ -714,7 +708,7 @@ class _NouvelleDelegationScreenState extends State<_NouvelleDelegationScreen> {
             subtitle: const Text(
               'Fermé par défaut : une note enregistrée part en validation et '
               'engage la délibération.',
-              style: TextStyle(fontSize: 11),
+              style: TextStyle(fontSize: 14),
             ),
             contentPadding: EdgeInsets.zero,
           ),
@@ -821,7 +815,7 @@ class _JournalDelegationScreenState extends State<_JournalDelegationScreen> {
                     Text(
                       acte.texte('action', defaut: 'Action'),
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -833,7 +827,7 @@ class _JournalDelegationScreenState extends State<_JournalDelegationScreen> {
                           '#${acte.texte('entityId')}',
                       ].where((t) => t.isNotEmpty).join(' '),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         color: AppTheme.textSecondaryOf(context),
                       ),
                     ),
@@ -841,7 +835,7 @@ class _JournalDelegationScreenState extends State<_JournalDelegationScreen> {
                     Text(
                       formatDate(acte.texteOuNul('createdAt'), avecHeure: true),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 14,
                         color: AppTheme.textMutedOf(context),
                       ),
                     ),

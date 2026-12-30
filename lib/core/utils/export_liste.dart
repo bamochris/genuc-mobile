@@ -66,7 +66,7 @@ class ExportListe {
           alignment: pw.Alignment.centerRight,
           margin: const pw.EdgeInsets.only(top: 8),
           child: pw.Text(
-            'GENUC — page ${contexte.pageNumber}/${contexte.pagesCount}',
+            'GENUC, page ${contexte.pageNumber}/${contexte.pagesCount}',
             style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
           ),
         ),

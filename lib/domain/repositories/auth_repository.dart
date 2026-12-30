@@ -2,6 +2,8 @@ import '../entities/login_result.dart';
 import '../entities/two_factor_setup.dart';
 import '../entities/user.dart';
 
+typedef Statut2fa = ({bool active, bool obligatoire});
+
 abstract class AuthRepository {
   /// [identifiant] : email ou matricule étudiant.
   Future<LoginResult> login({
@@ -9,7 +11,9 @@ abstract class AuthRepository {
     required String password,
   });
 
-  Future<User> verifyMfaAndLogin({
+  /// Peut rendre [LoginEnrolementRequis] : un code de secours consommé retire
+  /// l'ancien second facteur.
+  Future<LoginResult> verifyMfaAndLogin({
     required String mfaChallengeToken,
     required String code,
   });
@@ -32,15 +36,22 @@ abstract class AuthRepository {
   });
 
   /// État de l'authentification à deux facteurs (TOTP) du compte connecté.
-  Future<bool> statut2fa();
+  Future<Statut2fa> statut2fa();
 
   /// Démarre l'activation 2FA : génère un secret côté serveur et renvoie le
   /// QR code à scanner dans l'application d'authentification. La 2FA n'est
   /// effective qu'après [confirmerActivation2fa].
   Future<TwoFactorSetup> demarrerActivation2fa();
 
-  /// Valide le code saisi dans l'application d'authentification et active la 2FA.
-  Future<void> confirmerActivation2fa(String code);
+  /// Active la 2FA et rend le code de secours.
+  Future<String> confirmerActivation2fa(String code);
+
+  /// Remplace le code de secours et rend le nouveau.
+  Future<String> renouvelerCodeSecours(String code);
+
+  Future<TwoFactorSetup> demarrerEnrolement2fa(String jeton);
+
+  Future<String> confirmerEnrolement2fa(String jeton, String code);
 
   /// Désactive la 2FA après vérification d'un code valide.
   Future<void> desactiver2fa(String code);

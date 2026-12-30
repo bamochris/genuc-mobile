@@ -189,6 +189,9 @@ class CommunService extends ServiceApi {
   Future<List<Fiche>> promotionsDeFiliere(String filiereId) =>
       listeDe(ApiEndpoints.promotionsFiliere(filiereId));
 
+  /// Calendrier académique de l'établissement : `{annee, evenements}`.
+  Future<Fiche> calendrier() => ficheDe(ApiEndpoints.calendrierMien);
+
   Future<List<Fiche>> promotionsUniversite(String universiteId) =>
       listeDe(ApiEndpoints.promotionsUniversite(universiteId));
 

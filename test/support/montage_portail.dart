@@ -162,7 +162,6 @@ class MontagePortail {
         chemin: '/coque/$role',
         libelle: 'Coque $role',
         icone: Icons.dashboard_rounded,
-        couleur: const Color(0xFF185FA5),
         construire: (_) => PortailShell(user: utilisateur(role)),
       );
 }

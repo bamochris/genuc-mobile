@@ -62,7 +62,7 @@ class Note {
     );
   }
 
-  String get noteAffichee => note?.toStringAsFixed(2) ?? '—';
+  String get noteAffichee => note?.toStringAsFixed(2) ?? '–';
 }
 
 /// Wrapper de `GET /api/etudiant/portal/{id}/notes` : le backend renvoie un

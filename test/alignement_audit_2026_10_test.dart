@@ -115,6 +115,7 @@ void main() {
       await choisir(tester, 'Filière souhaitée *', 'Sciences économiques');
       await tester.enterText(find.byType(TextFormField).last, 'Projet professionnel');
 
+      await tester.ensureVisible(find.text('Soumettre ma demande'));
       await tester.tap(find.text('Soumettre ma demande'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -126,8 +127,10 @@ void main() {
       final serveur = await monter(tester);
       await choisir(tester, 'Filière souhaitée *', 'Sciences économiques');
       await choisir(tester, 'Promotion d\'accueil *', 'L2');
+      await choisir(tester, 'Vacation d\'accueil *', 'Soir');
       await tester.enterText(find.byType(TextFormField).last, 'Projet professionnel');
 
+      await tester.ensureVisible(find.text('Soumettre ma demande'));
       await tester.tap(find.text('Soumettre ma demande'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -135,6 +138,7 @@ void main() {
       final corps = serveur.corpsDe('/api/demandes-academiques');
       expect(corps?['filiereSouhaiteeId'], '9');
       expect(corps?['promotionSouhaiteeId'], '22');
+      expect(corps?['vacationSouhaiteeId'], '42');
       // Lus dans l'inscription, pas déclarés par l'étudiant.
       expect(corps?['filiereActuelleId'], '4');
       expect(corps?['etudiantId'], '70');
@@ -182,8 +186,18 @@ class _ServeurEnregistreur implements HttpClientAdapter {
     }
     if (chemin == '/api/promotions/filiere/9') {
       return _json([
-        {'id': 21, 'libelle': 'L1'},
-        {'id': 22, 'libelle': 'L2'},
+        {'id': 21, 'libelle': 'L1', 'anneeAcademiqueId': 8},
+        {'id': 22, 'libelle': 'L2', 'anneeAcademiqueId': 8},
+      ]);
+    }
+    if (chemin == '/api/vacations/universite/1/actives') {
+      return _json([
+        {
+          'id': 42,
+          'nom': 'Soir',
+          'anneeAcademiqueId': 8,
+          'promotionIds': [22],
+        },
       ]);
     }
     if (chemin == '/api/demandes-academiques') {

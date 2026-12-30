@@ -294,7 +294,7 @@ class _ErreurBanner extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppTheme.fondPastilleOpaque(context, AppTheme.errorOf(context)),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.errorOf(context)),
       ),
       child: Row(
@@ -328,7 +328,7 @@ class _SectionCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: AppTheme.borderOf(context),
         ),
@@ -390,7 +390,7 @@ class _ChampTexte extends StatelessWidget {
                 ? const Icon(Icons.calendar_month_rounded, size: 18)
                 : null,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(4),
         ),
         filled: true,
         fillColor: Theme.of(context).brightness == Brightness.dark
@@ -410,7 +410,7 @@ class _InfoSection extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppTheme.info.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.info.withValues(alpha: 0.3)),
       ),
       child: Row(

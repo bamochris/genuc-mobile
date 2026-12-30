@@ -108,12 +108,11 @@ class _TravauxProfesseurScreenState extends State<TravauxProfesseurScreen> {
       titre: 'Travaux et devoirs',
       sousTitre: 'Publier un sujet, relever et corriger les copies',
       onRafraichir: _charger,
-      floatingActionButton: _cours.isEmpty
+      boutonPrincipal: _cours.isEmpty
           ? null
-          : FloatingActionButton.extended(
+          : ElevatedButton(
               onPressed: _publier,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Nouveau travail'),
+              child: const Text('Nouveau travail'),
             ),
       corps: EtatRequete(
         chargement: _chargement,
@@ -203,7 +202,7 @@ class _TravauxProfesseurScreenState extends State<TravauxProfesseurScreen> {
           cle: 'consignes',
           libelle: 'Consignes (facultatif)',
           type: TypeChamp.fichier,
-          indice: 'Joindre l\'énoncé — 10 Mo maximum',
+          indice: 'Joindre l\'énoncé : 10 Mo maximum',
         ),
       ],
     );
@@ -348,7 +347,7 @@ class _CarteTravail extends StatelessWidget {
                       travail.texte('titre', defaut: 'Travail'),
                       style: const TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
@@ -356,9 +355,9 @@ class _CarteTravail extends StatelessWidget {
                         _types[travail.texte('type')] ?? travail.texte('type'),
                         travail.texte('coursCode'),
                         travail.texte('coursTitre'),
-                      ].where((v) => v.isNotEmpty).join(' · '),
+                      ].where((v) => v.isNotEmpty).join(', '),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         color: AppTheme.textMutedOf(context),
                       ),
                     ),
@@ -398,7 +397,7 @@ class _CarteTravail extends StatelessWidget {
                   onPressed: onConsignes,
                   icon: const Icon(Icons.attach_file_rounded, size: 16),
                   label: const Text('Joindre les consignes',
-                      style: TextStyle(fontSize: 12)),
+                      style: TextStyle(fontSize: 14)),
                 )
               else ...[
                 TextButton.icon(
@@ -406,13 +405,13 @@ class _CarteTravail extends StatelessWidget {
                   icon: const Icon(Icons.description_rounded, size: 16),
                   label: Text(
                     travail.texte('nomFichierConsignes', defaut: 'Consignes'),
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: 14),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 TextButton(
                   onPressed: onConsignes,
-                  child: const Text('Remplacer', style: TextStyle(fontSize: 12)),
+                  child: const Text('Remplacer', style: TextStyle(fontSize: 14)),
                 ),
               ],
             ],
@@ -653,9 +652,9 @@ class _CarteCopie extends StatelessWidget {
                         copie.texte('matricule'),
                         if (rendu != null)
                           'rendu le ${formatDateObjet(rendu)}',
-                      ].where((v) => v.isNotEmpty).join(' · '),
+                      ].where((v) => v.isNotEmpty).join(', '),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         color: AppTheme.textMutedOf(context),
                       ),
                     ),
@@ -677,7 +676,7 @@ class _CarteCopie extends StatelessWidget {
             Text(
               appreciation,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: AppTheme.textSecondaryOf(context),
               ),
             ),
@@ -689,21 +688,21 @@ class _CarteCopie extends StatelessWidget {
               TextButton.icon(
                 onPressed: onOuvrir,
                 icon: const Icon(Icons.download_rounded, size: 16),
-                label: const Text('La copie', style: TextStyle(fontSize: 12)),
+                label: const Text('La copie', style: TextStyle(fontSize: 14)),
               ),
               if (aCorrection)
                 TextButton.icon(
                   onPressed: onOuvrirCorrection,
                   icon: const Icon(Icons.rate_review_rounded, size: 16),
                   label: const Text('Copie annotée',
-                      style: TextStyle(fontSize: 12)),
+                      style: TextStyle(fontSize: 14)),
                 ),
               TextButton.icon(
                 onPressed: onCorriger,
                 icon: const Icon(Icons.edit_rounded, size: 16),
                 label: Text(
                   note == null ? 'Corriger' : 'Reprendre',
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: 14),
                 ),
               ),
             ],
@@ -730,7 +729,7 @@ class _Meta extends StatelessWidget {
         Text(
           texte,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 14,
             color: AppTheme.textMutedOf(context),
           ),
         ),

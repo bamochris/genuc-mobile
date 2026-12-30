@@ -212,7 +212,7 @@ class _CarteJour extends StatelessWidget {
                   libelle,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                 ),
               ),
@@ -232,7 +232,7 @@ class _CarteJour extends StatelessWidget {
               child: Text(
                 'Aucune séance ce jour.',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 14,
                   color: AppTheme.textMutedOf(context),
                 ),
               ),
@@ -251,13 +251,13 @@ class _CarteJour extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: AppTheme.surfaceAlt(context),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        '${seance.heureDebut ?? '—'}\n${seance.heureFin ?? ''}',
+                        '${seance.heureDebut ?? '–'}\n${seance.heureFin ?? ''}',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.textSecondaryOf(context),
                         ),
@@ -275,7 +275,7 @@ class _CarteJour extends StatelessWidget {
                                 child: Text(
                                   seance.code ?? seance.titre,
                                   style: const TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 14,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -284,7 +284,7 @@ class _CarteJour extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Pastille(
                                   texte: seance.libelleSemestre!,
-                                  couleur: AppTheme.statutViolet,
+                                  couleur: AppTheme.statutBleu,
                                 ),
                               ],
                             ],
@@ -296,7 +296,7 @@ class _CarteJour extends StatelessWidget {
                             Text(
                               seance.libelleClasse,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 14,
                                 color: AppTheme.textSecondaryOf(context),
                               ),
                             ),
@@ -304,9 +304,9 @@ class _CarteJour extends StatelessWidget {
                             [
                               if (seance.salle.isNotEmpty) seance.salle,
                               '${seance.nbEtudiants} étudiants',
-                            ].join(' · '),
+                            ].join(', '),
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 14,
                               color: AppTheme.textMutedOf(context),
                             ),
                           ),

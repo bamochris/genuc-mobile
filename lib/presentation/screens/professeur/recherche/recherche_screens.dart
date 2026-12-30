@@ -136,9 +136,10 @@ class ProjetsRechercheScreen extends StatelessWidget {
           ),
           LigneDetail(
             libelle: 'Période',
-            valeur: [f.texte('dateDebut'), f.texte('dateFin')]
-                .where((d) => d.isNotEmpty)
-                .join(' → '),
+            valeur: [f.texteOuNul('dateDebut'), f.texteOuNul('dateFin')]
+                .nonNulls
+                .map(formatDate)
+                .join(' au '),
           ),
         ],
       ),
@@ -218,10 +219,10 @@ class ConferencesScreen extends StatelessWidget {
           final type = f.texte('type');
           return type.isEmpty
               ? null
-              : (_libelleType(type), AppTheme.statutViolet);
+              : (_libelleType(type), AppTheme.statutBleu);
         },
         details: (f) => [
-          LigneDetail(libelle: 'Date', valeur: f.texte('date')),
+          LigneDetail(libelle: 'Date', valeur: formatDate(f.texteOuNul('date'))),
           LigneDetail(libelle: 'Lieu', valeur: f.texte('lieu')),
           LigneDetail(libelle: 'Organisateur', valeur: f.texte('organisateur')),
         ],

@@ -5,6 +5,7 @@ import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../data/services/appel_api.dart';
+import '../../../../data/services/fichiers_prives.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/annees_academiques_provider.dart';
 import '../../../providers/auth_provider.dart';
@@ -177,8 +178,6 @@ class EncadrementsScreen extends StatelessWidget {
       actions: [
         ActionFiche(
           libelle: 'Défense',
-          icone: Icons.task_alt_rounded,
-          couleur: AppTheme.statutVert,
           visiblePour: (f) => f.texte('statut') == 'EN_COURS',
           executer: (contexte, fiche) async {
             final defense = await DialogueFormulaire.ouvrir(
@@ -211,8 +210,7 @@ class EncadrementsScreen extends StatelessWidget {
         ),
         ActionFiche(
           libelle: 'Rejeter',
-          icone: Icons.close_rounded,
-          couleur: AppTheme.statutRouge,
+          destructif: true,
           visiblePour: (f) => f.texte('statut') == 'EN_COURS',
           executer: (contexte, fiche) =>
               service.changerStatutEncadrement(fiche.id, 'REJETE'),
@@ -248,7 +246,7 @@ class SuiviTfcScreen extends StatelessWidget {
     return EcranRessource(
       titre: 'Avancement des travaux',
       sousTitre: 'Progression et retours',
-      messageVide: 'Aucun mémoire suivi.',
+      messageVide: 'Aucun travail suivi.',
       charger: () => service.suiviMemoires(professeurId),
       description: DescriptionFiche(
         icone: Icons.trending_up_rounded,
@@ -283,7 +281,6 @@ class SuiviTfcScreen extends StatelessWidget {
       actions: [
         ActionFiche(
           libelle: 'Progression',
-          icone: Icons.tune_rounded,
           executer: (contexte, fiche) async {
             final valeurs = await DialogueFormulaire.ouvrir(
               contexte,
@@ -309,8 +306,6 @@ class SuiviTfcScreen extends StatelessWidget {
         ),
         ActionFiche(
           libelle: 'Commenter',
-          icone: Icons.comment_rounded,
-          couleur: AppTheme.statutViolet,
           executer: (contexte, fiche) async {
             final valeurs = await DialogueFormulaire.ouvrir(
               contexte,
@@ -360,28 +355,25 @@ class StagesValidationScreen extends StatelessWidget {
         sousTitre: (f) => f.texteOuNul('entreprise', alias: const ['organisme']),
         statut: (f) => _statutStage(f.texte('statut')),
         details: (f) => [
-          LigneDetail(libelle: 'Poste', valeur: f.texte('poste')),
           LigneDetail(
             libelle: 'Période',
             valeur: [
               formatDate(f.texteOuNul('dateDebut')),
               formatDate(f.texteOuNul('dateFin')),
-            ].where((d) => d != '—').join(' → '),
+            ].where((d) => d != '–').join(' au '),
           ),
-          LigneDetail(libelle: 'Lieu', valeur: f.texte('lieu')),
         ],
       ),
       actions: [
         ActionFiche(
           libelle: 'Valider',
-          icone: Icons.check_circle_rounded,
-          couleur: AppTheme.statutVert,
+          visiblePour: _enAttente,
           executer: (contexte, fiche) => service.validerStage(fiche.id),
         ),
         ActionFiche(
           libelle: 'Rejeter',
-          icone: Icons.cancel_rounded,
-          couleur: AppTheme.statutRouge,
+          destructif: true,
+          visiblePour: _enAttente,
           executer: (contexte, fiche) async {
             // Le motif est exigé par le serveur : sans lui, l'étudiant reçoit
             // un refus sans savoir quoi corriger.
@@ -426,13 +418,13 @@ class StagesSuiviScreen extends StatelessWidget {
         sousTitre: (f) => f.texteOuNul('entreprise', alias: const ['organisme']),
         statut: (f) => _statutStage(f.texte('statut')),
         details: (f) => [
-          LigneDetail(libelle: 'Encadreur entreprise', valeur: f.texte('encadreur')),
+          LigneDetail(libelle: 'Tuteur', valeur: f.texte('tuteur')),
           LigneDetail(
             libelle: 'Période',
             valeur: [
               formatDate(f.texteOuNul('dateDebut')),
               formatDate(f.texteOuNul('dateFin')),
-            ].where((d) => d != '—').join(' → '),
+            ].where((d) => d != '–').join(' au '),
           ),
           if (f.contient('progression'))
             LigneDetail(
@@ -455,47 +447,45 @@ class RapportsStagesScreen extends StatelessWidget {
 
     return EcranRessource(
       titre: 'Rapports de stage',
-      sousTitre: 'À lire et à noter',
+      sousTitre: 'À lire et à valider',
       messageVide: 'Aucun rapport déposé.',
       charger: () => service.rapportsStages(professeurId),
       description: DescriptionFiche(
         icone: Icons.description_rounded,
-        titre: (f) => f.texte('etudiantNom', alias: const ['etudiant'], defaut: 'Étudiant'),
-        sousTitre: (f) => f.texteOuNul('titre', alias: const ['entreprise']),
-        statut: (f) => f.decimalOuNul('note') != null
-            ? ('Noté ${f.decimal('note').toStringAsFixed(1)}', AppTheme.statutVert)
-            : ('À évaluer', AppTheme.statutOrange),
+        titre: (f) => f.texte('etudiant', defaut: 'Étudiant'),
+        sousTitre: (f) => f.texteOuNul('entreprise'),
+        statut: (f) => f.texte('statut') == 'VALIDE'
+            ? ('Validé', AppTheme.statutVert)
+            : ('À valider', AppTheme.statutOrange),
         details: (f) => [
+          LigneDetail(libelle: 'Promotion', valeur: f.texte('promotion')),
           LigneDetail(
             libelle: 'Déposé le',
-            valeur: formatDate(f.texteOuNul('dateDepot')),
+            valeur: formatDate(f.texteOuNul('dateSoumission')),
           ),
-          if (f.texte('commentaire').isNotEmpty)
-            LigneDetail(libelle: 'Mon retour', valeur: f.texte('commentaire')),
         ],
       ),
       actions: [
         ActionFiche(
-          libelle: 'Évaluer',
-          icone: Icons.grading_rounded,
-          couleur: AppTheme.statutVert,
-          visiblePour: (f) => f.decimalOuNul('note') == null,
+          libelle: 'Ouvrir le rapport',
+          visiblePour: (f) => f.texte('url').isNotEmpty,
+          executer: (contexte, fiche) => service.ouvrirRessource(
+            fiche.texte('url'),
+            nomPropose: 'rapport-${fiche.id}.pdf',
+          ),
+        ),
+        ActionFiche(
+          libelle: 'Valider le rapport',
+          visiblePour: (f) => f.texte('statut') != 'VALIDE',
           executer: (contexte, fiche) async {
             final valeurs = await DialogueFormulaire.ouvrir(
               contexte,
-              titre: 'Évaluer ce rapport',
+              titre: 'Valider ce rapport',
+              libelleValidation: 'Valider',
               champs: const [
                 ChampFormulaire(
-                  cle: 'note',
-                  libelle: 'Note sur 20',
-                  type: TypeChamp.decimal,
-                  obligatoire: true,
-                  minimum: 0,
-                  maximum: 20,
-                ),
-                ChampFormulaire(
-                  cle: 'commentaire',
-                  libelle: 'Commentaire',
+                  cle: 'avis',
+                  libelle: 'Avis à l\'étudiant',
                   type: TypeChamp.multiligne,
                 ),
               ],
@@ -503,8 +493,7 @@ class RapportsStagesScreen extends StatelessWidget {
             if (valeurs == null) return;
             await service.validerRapportStage(
               fiche.id,
-              note: valeurs['note'] as num?,
-              commentaire: valeurs['commentaire']?.toString(),
+              valeurs['avis']?.toString() ?? '',
             );
           },
         ),
@@ -512,6 +501,8 @@ class RapportsStagesScreen extends StatelessWidget {
     );
   }
 }
+
+bool _enAttente(Fiche f) => f.texte('statut') == 'EN_ATTENTE';
 
 (String, Color)? _statutStage(String code) => switch (code.toUpperCase()) {
       'EN_ATTENTE' || 'SOUMIS' => ('En attente', AppTheme.statutOrange),

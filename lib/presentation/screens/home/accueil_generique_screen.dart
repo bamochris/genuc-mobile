@@ -20,99 +20,39 @@ class AccueilGeneriqueScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = context.read<AuthProvider>().user;
-    final prenom = user?.nomComplet?.split(' ').first ?? 'Utilisateur';
 
     return PagePortail(
-      titre: 'Portail GENUC',
+      titre: 'Accueil',
       corps: ListView(
         padding: Responsive.margePage(context),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppTheme.primary, AppTheme.accent],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
+          Text(
+            user?.nomComplet ?? 'Utilisateur',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          Text(
+            user?.email ?? '',
+            style: TextStyle(color: AppTheme.textSecondaryOf(context)),
+          ),
+          const SizedBox(height: 12),
+          CartePortail(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Bienvenue, $prenom',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  user?.email ?? '',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: Colors.white70),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(20),
+                const EnteteSection(titre: 'Accès rapides'),
+                for (final (libelle, chemin) in const [
+                  ('Notifications', '/notifications'),
+                  ('Mon profil', '/etudiant/profil'),
+                ])
+                  LigneListe(
+                    titre: libelle,
+                    onTap: () => PortailScope.naviguer(context, chemin),
                   ),
-                  child: Text(
-                    (user?.role ?? 'Utilisateur').replaceAll('_', ' '),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          const EnteteSection(titre: 'Accès rapides', icone: Icons.apps_rounded),
-          GrilleAdaptative(
-            largeurMinTuile: 165,
-            ratio: 1.5,
-            enfants: [
-              ActionRapide(
-                icone: Icons.menu_book_rounded,
-                libelle: 'Mes cours',
-                couleur: AppTheme.statutOrange,
-                onTap: () =>
-                    PortailScope.naviguer(context, '/etudiant/mes-cours'),
-              ),
-              ActionRapide(
-                icone: Icons.bar_chart_rounded,
-                libelle: 'Notes',
-                couleur: AppTheme.statutBleu,
-                onTap: () =>
-                    PortailScope.naviguer(context, '/etudiant/resultats'),
-              ),
-              ActionRapide(
-                icone: Icons.notifications_rounded,
-                libelle: 'Notifications',
-                couleur: AppTheme.statutViolet,
-                onTap: () => PortailScope.naviguer(context, '/notifications'),
-              ),
-              ActionRapide(
-                icone: Icons.person_rounded,
-                libelle: 'Mon profil',
-                couleur: AppTheme.statutVert,
-                onTap: () => PortailScope.naviguer(context, '/etudiant/profil'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
           CartePortail(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -129,7 +69,7 @@ class AccueilGeneriqueScreen extends StatelessWidget {
                     'portées sur mobile : elles restent accessibles depuis le '
                     'portail web.',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       color: AppTheme.textSecondaryOf(context),
                     ),
                   ),

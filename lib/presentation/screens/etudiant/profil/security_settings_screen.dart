@@ -1,13 +1,12 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../domain/entities/two_factor_setup.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../widgets/activation_deux_facteurs.dart';
 import '../../../widgets/genuc_scaffold.dart';
+import '../../../widgets/portail_widgets.dart';
 
 /// Écran des paramètres de sécurité
 class SecuritySettingsScreen extends StatefulWidget {
@@ -32,6 +31,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   /// `true`/`false` une fois le statut chargé, `null` tant qu'il est inconnu.
   bool? _twoFactorEnabled;
 
+  /// Le rôle impose la 2FA : le serveur refuserait de la désactiver.
+  bool _obligatoire = false;
+
   @override
   void initState() {
     super.initState();
@@ -48,8 +50,13 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   Future<void> _chargerStatut2fa() async {
     try {
-      final active = await context.read<AuthProvider>().statut2fa();
-      if (mounted) setState(() => _twoFactorEnabled = active);
+      final statut = await context.read<AuthProvider>().statut2fa();
+      if (mounted) {
+        setState(() {
+          _twoFactorEnabled = statut.active;
+          _obligatoire = statut.obligatoire;
+        });
+      }
     } catch (_) {
       // Statut indisponible (hors ligne, session expirée…) : la tuile reste
       // visible et un appui relancera le chargement.
@@ -60,11 +67,11 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   String get _sousTitre2fa {
     switch (_twoFactorEnabled) {
       case null:
-        return 'État indisponible — appuyez pour réessayer';
+        return 'État indisponible : appuyez pour réessayer';
       case true:
-        return 'Activée — un code est exigé à chaque connexion';
+        return 'Activée : un code est exigé à chaque connexion';
       case false:
-        return 'Désactivée — appuyez pour l\'activer';
+        return 'Désactivée : appuyez pour l\'activer';
     }
   }
 
@@ -73,7 +80,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     if (actif == null) {
       _chargerStatut2fa();
     } else if (actif) {
-      _ouvrirDesactivation2fa();
+      if (!_obligatoire) _ouvrirDesactivation2fa();
     } else {
       _ouvrirActivation2fa();
     }
@@ -83,24 +90,66 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     final activee = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _DialogueActivation2fa(),
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Activer la 2FA'),
+        content: ActivationDeuxFacteurs(
+          demarrer: context.read<AuthProvider>().demarrerActivation2fa,
+          confirmer: (code) async {
+            final auth = context.read<AuthProvider>();
+            final secours = await auth.confirmerActivation2fa(code);
+            // Active dès maintenant, même si le dialogue est fermé sans
+            // confirmer la lecture du code de secours.
+            if (mounted) setState(() => _twoFactorEnabled = true);
+            return secours;
+          },
+          onTermine: () => Navigator.of(ctx).pop(true),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
     );
     if (activee == true && mounted) {
       setState(() => _twoFactorEnabled = true);
-      _showSuccessSnackBar('2FA activée — un code sera exigé à chaque connexion');
+      _showSuccessSnackBar('2FA activée : un code sera exigé à chaque connexion');
     }
   }
 
   Future<void> _ouvrirDesactivation2fa() async {
-    final desactivee = await showDialog<bool>(
+    final auth = context.read<AuthProvider>();
+    final fait = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _DialogueDesactivation2fa(),
+      builder: (_) => _DialogueCode(
+        titre: 'Désactiver la 2FA',
+        action: 'Désactiver',
+        executer: (code) async {
+          await auth.desactiver2fa(code);
+          return null;
+        },
+      ),
     );
-    if (desactivee == true && mounted) {
+    if (fait == true && mounted) {
       setState(() => _twoFactorEnabled = false);
       _showSuccessSnackBar('2FA désactivée');
     }
+  }
+
+  Future<void> _renouvelerCodeSecours() async {
+    final auth = context.read<AuthProvider>();
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DialogueCode(
+        titre: 'Nouveau code de secours',
+        action: 'Obtenir un nouveau code',
+        executer: auth.renouvelerCodeSecours,
+      ),
+    );
   }
 
   Future<void> _changerMotDePasse() async {
@@ -199,9 +248,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           if (_errorMessage != null)
-            _ErreurBanner(message: _errorMessage!),
+            BandeauMessage(message: _errorMessage!, succes: false),
           if (_successMessage != null)
-            _SuccessBanner(message: _successMessage!),
+            BandeauMessage(message: _successMessage!),
           const SizedBox(height: 16),
           _SectionCard(
             title: 'Changer le mot de passe',
@@ -263,6 +312,11 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                 isActive: _twoFactorEnabled == true,
                 onTap: _onTap2fa,
               ),
+              if (_twoFactorEnabled == true)
+                TextButton(
+                  onPressed: _renouvelerCodeSecours,
+                  child: const Text('Obtenir un nouveau code de secours'),
+                ),
               const SizedBox(height: 12),
               Text(
                 'Un code à 6 chiffres généré par une application '
@@ -280,367 +334,101 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   }
 }
 
-/// Dialogue d'activation 2FA : démarre l'activation (secret + QR code), attend
-/// le premier code de l'application d'authentification puis confirme.
-class _DialogueActivation2fa extends StatefulWidget {
-  const _DialogueActivation2fa();
+/// Demande le code de l'application avant un geste sur la 2FA. Le code de
+/// secours rendu par [executer], s'il y en a un, s'affiche avant de fermer.
+class _DialogueCode extends StatefulWidget {
+  final String titre;
+  final String action;
+  final Future<String?> Function(String code) executer;
+
+  const _DialogueCode({
+    required this.titre,
+    required this.action,
+    required this.executer,
+  });
 
   @override
-  State<_DialogueActivation2fa> createState() => _DialogueActivation2faState();
+  State<_DialogueCode> createState() => _DialogueCodeState();
 }
 
-class _DialogueActivation2faState extends State<_DialogueActivation2fa> {
-  final _codeController = TextEditingController();
-  TwoFactorSetup? _setup;
+class _DialogueCodeState extends State<_DialogueCode> {
+  final _code = TextEditingController();
   String? _erreur;
+  String? _codeSecours;
   bool _enCours = false;
 
   @override
-  void initState() {
-    super.initState();
-    _demarrer();
-  }
-
-  @override
   void dispose() {
-    _codeController.dispose();
+    _code.dispose();
     super.dispose();
   }
 
-  Future<void> _demarrer() async {
+  Future<void> _valider() async {
+    final code = _code.text.trim();
+    if (code.isEmpty) return;
+    setState(() {
+      _enCours = true;
+      _erreur = null;
+    });
     try {
-      final setup = await context.read<AuthProvider>().demarrerActivation2fa();
-      // `_erreur` est effacé ici aussi : un réessai qui réussit doit quitter
-      // l'état d'erreur (le premier `await` rend le setState sûr hors initState).
-      if (mounted) {
-        setState(() {
-          _setup = setup;
-          _erreur = null;
-        });
+      final secours = await widget.executer(code);
+      if (!mounted) return;
+      if (secours == null) {
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() => _codeSecours = secours);
       }
     } on ApiException catch (e) {
       if (mounted) setState(() => _erreur = e.message);
-    } catch (e) {
-      if (mounted) {
-        setState(() => _erreur = 'Impossible de démarrer l\'activation : ${e.runtimeType}');
-      }
-    }
-  }
-
-  Future<void> _confirmer() async {
-    final code = _codeController.text.trim();
-    if (code.isEmpty) return;
-
-    setState(() {
-      _enCours = true;
-      _erreur = null;
-    });
-    try {
-      await context.read<AuthProvider>().confirmerActivation2fa(code);
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _erreur = e.message;
-          _enCours = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _erreur = 'Code invalide ou expiré';
-          _enCours = false;
-        });
-      }
+    } finally {
+      if (mounted) setState(() => _enCours = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final secours = _codeSecours;
     return AlertDialog(
-      title: const Text('Activer la 2FA'),
-      content: _contenu(),
-      actions: [
-        TextButton(
-          onPressed: _enCours ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Annuler'),
-        ),
-      ],
-    );
-  }
-
-  Widget _contenu() {
-    if (_erreur != null) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _erreur!,
-            style: const TextStyle(color: AppTheme.error),
-          ),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: _demarrer,
-            child: const Text('Réessayer'),
-          ),
-        ],
-      );
-    }
-
-    final setup = _setup;
-    if (setup == null) {
-      return const SizedBox(
-        height: 80,
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Scannez ce QR code dans votre application d\'authentification '
-          '(Google Authenticator, Authy…), puis saisissez le code à 6 chiffres.',
-        ),
-        const SizedBox(height: 16),
-        Center(child: _QrCodeImage(dataUri: setup.qrCodeImage)),
-        const SizedBox(height: 12),
-        SelectableText(
-          'Secret : ${setup.secret}',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _codeController,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          decoration: InputDecoration(
-            labelText: 'Code à 6 chiffres',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+      scrollable: true,
+      title: Text(widget.titre),
+      content: secours != null
+          ? CodeDeSecours(code: secours)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_erreur != null)
+                  BandeauMessage(message: _erreur!, succes: false),
+                const Text('Saisissez le code actuel de votre application '
+                    'd\'authentification.'),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _code,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration:
+                      const InputDecoration(labelText: 'Code à 6 chiffres'),
+                ),
+              ],
             ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        ElevatedButton(
-          onPressed: _enCours ? null : _confirmer,
-          child: _enCours
-              ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Activer la 2FA'),
-        ),
-      ],
-    );
-  }
-}
-
-/// Dialogue de désactivation 2FA : un code valide est exigé pour confirmer.
-class _DialogueDesactivation2fa extends StatefulWidget {
-  const _DialogueDesactivation2fa();
-
-  @override
-  State<_DialogueDesactivation2fa> createState() =>
-      _DialogueDesactivation2faState();
-}
-
-class _DialogueDesactivation2faState extends State<_DialogueDesactivation2fa> {
-  final _codeController = TextEditingController();
-  String? _erreur;
-  bool _enCours = false;
-
-  @override
-  void dispose() {
-    _codeController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _desactiver() async {
-    final code = _codeController.text.trim();
-    if (code.isEmpty) return;
-
-    setState(() {
-      _enCours = true;
-      _erreur = null;
-    });
-    try {
-      await context.read<AuthProvider>().desactiver2fa(code);
-      if (mounted) Navigator.of(context).pop(true);
-    } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _erreur = e.message;
-          _enCours = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _erreur = 'Code invalide ou expiré';
-          _enCours = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Désactiver la 2FA'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Saisissez le code actuel de votre application d\'authentification '
-            'pour confirmer.',
-          ),
-          const SizedBox(height: 16),
-          if (_erreur != null) ...[
-            Text(
-              _erreur!,
-              style: const TextStyle(color: AppTheme.error),
-            ),
-            const SizedBox(height: 8),
-          ],
-          TextField(
-            controller: _codeController,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            decoration: InputDecoration(
-              labelText: 'Code à 6 chiffres',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+      actions: secours != null
+          ? [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('J\'ai noté mon code'),
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: _enCours ? null : _desactiver,
-            child: _enCours
-                ? const SizedBox(
-                    height: 18,
-                    width: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Désactiver la 2FA'),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _enCours ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Annuler'),
-        ),
-      ],
-    );
-  }
-}
-
-/// Affiche le QR code PNG (data URI base64) renvoyé par `/2fa/setup`.
-class _QrCodeImage extends StatelessWidget {
-  final String? dataUri;
-
-  const _QrCodeImage({required this.dataUri});
-
-  @override
-  Widget build(BuildContext context) {
-    final base64 = _qrcodeBase64(dataUri);
-    if (base64 == null) {
-      return Icon(
-        Icons.qr_code_rounded,
-        size: 120,
-        color: AppTheme.textSecondaryOf(context),
-      );
-    }
-
-    try {
-      return Image.memory(
-        base64Decode(base64),
-        width: 180,
-        height: 180,
-        fit: BoxFit.contain,
-        gaplessPlayback: true,
-      );
-    } catch (_) {
-      return Icon(
-        Icons.qr_code_rounded,
-        size: 120,
-        color: AppTheme.textSecondaryOf(context),
-      );
-    }
-  }
-}
-
-/// Extrait la partie base64 d'une data URI `data:image/png;base64,…`.
-String? _qrcodeBase64(String? dataUri) {
-  if (dataUri == null) return null;
-  const prefix = 'data:image/png;base64,';
-  if (!dataUri.startsWith(prefix)) return null;
-  return dataUri.substring(prefix.length);
-}
-
-class _ErreurBanner extends StatelessWidget {
-  final String message;
-
-  const _ErreurBanner({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.fondPastilleOpaque(context, AppTheme.errorOf(context)),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.errorOf(context)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_rounded, color: _rouge(context)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: _rouge(context)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SuccessBanner extends StatelessWidget {
-  final String message;
-
-  const _SuccessBanner({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.success.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.success),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.check_circle_rounded, color: AppTheme.success),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: AppTheme.success),
-            ),
-          ),
-        ],
-      ),
+            ]
+          : [
+              TextButton(
+                onPressed:
+                    _enCours ? null : () => Navigator.of(context).pop(false),
+                child: const Text('Annuler'),
+              ),
+              TextButton(
+                onPressed: _enCours ? null : _valider,
+                child: Text(widget.action),
+              ),
+            ],
     );
   }
 }
@@ -662,7 +450,7 @@ class _SectionCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: AppTheme.borderOf(context),
         ),
@@ -721,7 +509,7 @@ class _ChampMotDePasse extends StatelessWidget {
           onPressed: onToggle,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(4),
         ),
         filled: true,
         fillColor: Theme.of(context).brightness == Brightness.dark
@@ -843,7 +631,7 @@ class _BoutonAction extends StatelessWidget {
           // Fond laissé au thème : cf. les deux boutons « Réessayer ».
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(4),
           ),
         ),
         child: isLoading
@@ -884,14 +672,14 @@ class _TwoFactorTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(4),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: isActive
               ? AppTheme.success.withValues(alpha: 0.1)
               : AppTheme.borderOf(context).withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(
             color: isActive ? AppTheme.success : AppTheme.borderOf(context),
           ),
@@ -934,13 +722,3 @@ class _TwoFactorTile extends StatelessWidget {
     );
   }
 }
-
-/// Rouge d'un encart d'erreur, mesuré sur le fond de l'encart lui-même.
-///
-/// Le voile rouge à dix pour cent éclaircit la surface : le texte n'a plus le
-/// fond de la page sous lui mais celui de l'encart, et c'est celui-là qu'il
-/// doit franchir.
-Color _rouge(BuildContext context) => AppTheme.lisibleSur(
-      AppTheme.errorOf(context),
-      AppTheme.fondPastilleOpaque(context, AppTheme.errorOf(context)),
-    );

@@ -114,7 +114,7 @@ void main() {
           'filiereDestinationNom': 'Sciences économiques',
           'universiteDestinationNom': 'Université de Kinshasa',
         })),
-        'Sciences économiques — Université de Kinshasa',
+        'Sciences économiques, Université de Kinshasa',
       );
     });
 

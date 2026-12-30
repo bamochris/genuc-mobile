@@ -29,54 +29,113 @@ class MesDocumentsScreen extends StatefulWidget {
 }
 
 class _MesDocumentsScreenState extends State<MesDocumentsScreen> {
-  /// Les pieces que l'etablissement exige de cet etudiant.
-  ///
-  /// L'ecran ecrivait sa PROPRE liste de natures, et deux de ses six choix
-  /// n'existaient meme pas cote serveur : `DIPLOME` et `PHOTO` (l'enumeration
-  /// dit `DIPLOME_ETAT` et `PHOTO_IDENTITE`). Le depot partait en 400 —
-  /// televerser son diplome ou sa photo depuis le telephone n'a jamais
-  /// fonctionne. Rien n'etant plus ecrit ici, ces deux choix disparaissent
-  /// d'eux-memes.
-  List<Fiche> _exigees = const [];
+  static const _tailleMax = 5 * 1024 * 1024;
 
-  @override
-  void initState() {
-    super.initState();
-    _chargerExigences();
+  /// Pièces exigées par l'établissement, dans son vocabulaire : l'écran n'en
+  /// écrit aucune lui-même.
+  List<Fiche> _exigees = const [];
+  String? _erreurExigences;
+
+  /// Change après un envoi fait depuis l'en-tête, pour relire la liste.
+  int _version = 0;
+
+  Future<List<Fiche>> _charger(
+    EtudiantAcademiqueService service,
+    String inscriptionId,
+  ) async {
+    var exigees = const <Fiche>[];
+    String? erreur;
+    try {
+      exigees = await service.piecesExigees();
+    } on ApiException catch (e) {
+      erreur = e.message;
+    }
+    final deposees = await service.documentsPersonnels(inscriptionId);
+    if (mounted) {
+      setState(() {
+        _exigees = exigees;
+        _erreurExigences = erreur;
+      });
+    }
+    return deposees;
   }
 
-  Future<void> _chargerExigences() async {
+  Future<bool> _envoyer(String type) async {
+    final service = context.read<EtudiantAcademiqueService>();
+    final inscriptionId =
+        context.read<AuthProvider>().user?.inscriptionId ?? '';
+    final fichier =
+        await Fichiers.choisir(extensions: const ['pdf', 'jpg', 'jpeg', 'png']);
+    if (fichier == null) return false;
+    if (fichier.taille > _tailleMax) {
+      throw ArgumentError('Fichier trop lourd (${fichier.tailleLisible}). '
+          'Maximum accepté : 5 Mo.');
+    }
+    await service.televerserDocument(
+      inscriptionId: inscriptionId,
+      type: type,
+      cheminFichier: fichier.chemin,
+      nomFichier: fichier.nom,
+    );
+    return true;
+  }
+
+  Future<void> _fournir(String type) async {
+    final messager = ScaffoldMessenger.of(context);
     try {
-      final liste = await context.read<EtudiantAcademiqueService>().piecesExigees();
-      if (!mounted) return;
-      setState(() => _exigees = liste);
-    } catch (_) {
-      // Sans la liste, l'ecran ne PRETEND rien : il n'affiche pas une exigence
-      // vide, qui se lirait « on ne vous demande rien ».
-      if (mounted) setState(() => _exigees = const []);
+      if (!await _envoyer(type) || !mounted) return;
+      setState(() => _version++);
+      messager.showSnackBar(const SnackBar(content: Text('Pièce envoyée.')));
+    } catch (e) {
+      messager.showSnackBar(SnackBar(
+        content: Text(switch (e) {
+          ApiException() => e.message,
+          ArgumentError() => '${e.message}',
+          _ => 'La pièce n\'a pas pu être envoyée.',
+        }),
+        backgroundColor: AppTheme.error,
+      ));
     }
   }
 
-  /// Nature de depot -> libelle de l'etablissement.
-  Map<String, String> get _libelles => {
-        for (final f in _exigees)
-          if (f.texte('typeEtudiant').isNotEmpty)
-            f.texte('typeEtudiant'): f.texte('libelle'),
-      };
+  Future<void> _nouvelle(BuildContext contexte) async {
+    final choix = await DialogueFormulaire.ouvrir(
+      contexte,
+      titre: 'Envoyer une pièce',
+      libelleValidation: 'Choisir le fichier',
+      champs: [
+        ChampFormulaire(
+          cle: 'type',
+          libelle: 'Nature de la pièce',
+          type: TypeChamp.liste,
+          obligatoire: true,
+          options: {
+            for (final f in _exigees)
+              if (f.texte('typeEtudiant').isNotEmpty)
+                f.texte('typeEtudiant'): f.texte('libelle'),
+            'AUTRE': 'Autre document',
+          },
+        ),
+      ],
+    );
+    if (choix != null && mounted) await _envoyer(choix['type'].toString());
+  }
 
   @override
   Widget build(BuildContext context) {
     final service = context.read<EtudiantAcademiqueService>();
     final inscriptionId =
         context.read<AuthProvider>().user?.inscriptionId ?? '';
-    final libelles = _libelles;
 
     return EcranRessource(
-      titre: 'Mes documents',
-      sousTitre: 'Pièces de mon dossier',
-      libelleCreation: 'Téléverser',
-      messageVide: 'Aucune pièce déposée.',
-      charger: () => service.documentsPersonnels(inscriptionId),
+      key: ValueKey(_version),
+      titre: 'Pièces déposées',
+      sousTitre: 'PDF, JPG ou PNG, 5 Mo au plus',
+      libelleCreation: 'Envoyer une pièce',
+      messageVide: 'Aucune pièce envoyée depuis votre compte.',
+      charger: () => _charger(service, inscriptionId),
+      onNouveau: _nouvelle,
+      entete: (_) => _entete(service),
       description: DescriptionFiche(
         icone: Icons.folder_rounded,
         titre: (f) => f.texte(
@@ -84,14 +143,14 @@ class _MesDocumentsScreenState extends State<MesDocumentsScreen> {
           alias: const ['nom', 'libelle'],
           defaut: 'Document',
         ),
-        sousTitre: (f) => _libelleType(f.texte('type'), libelles),
+        sousTitre: (f) => _libelleType(f.texte('type')),
         statut: (f) {
-          final valide = f.texte('statut', alias: const ['statutValidation']);
-          return valide.isEmpty ? null : _statut(valide);
+          final code = f.texte('statut', alias: const ['statutValidation']);
+          return code.isEmpty ? null : _statut(code);
         },
         details: (f) => [
           LigneDetail(
-            libelle: 'Déposé le',
+            libelle: 'Envoyée le',
             valeur: formatDate(
               f.texteOuNul('dateDepot', alias: const ['creeLe', 'dateUpload']),
             ),
@@ -99,18 +158,11 @@ class _MesDocumentsScreenState extends State<MesDocumentsScreen> {
         ],
       ),
       onSupprimer: (fiche) => service.supprimerDocument(fiche.id),
-      // Le formulaire déclaratif ne sait pas choisir un fichier : le dépôt
-      // passe par le bouton dédié, seul geste où l'utilisateur voit ce qu'il
-      // envoie avant de l'envoyer.
-      champsCreation: const [],
       actions: [
-        // La pièce porte son chemin de STOCKAGE (« /uploads/documents/… »),
-        // que le serveur refuse en accès direct : elle ne s'obtient que par
-        // `/api/fichiers/**`, avec le jeton. Passé à `launchUrl`, ce chemin
-        // n'ouvrait rien — et son échec ne remontait qu'un `false` ignoré.
+        // Le chemin de stockage n'ouvre rien tel quel : la pièce s'obtient par
+        // `/api/fichiers`, avec le jeton.
         ActionFiche(
           libelle: 'Ouvrir',
-          icone: Icons.open_in_new_rounded,
           visiblePour: (f) => f.texte('url', alias: const ['lien']).isNotEmpty,
           executer: (contexte, fiche) async {
             await service.ouvrirRessource(
@@ -120,158 +172,67 @@ class _MesDocumentsScreenState extends State<MesDocumentsScreen> {
           },
         ),
       ],
-      entete: (contexte) => _BoutonTeleverser(
-        service: service,
-        inscriptionId: inscriptionId,
-        exigees: _exigees,
+    );
+  }
+
+  Widget _entete(EtudiantAcademiqueService service) {
+    if (_erreurExigences != null) {
+      return Avertissement(
+        texte: 'Pièces exigées non chargées : $_erreurExigences',
+      );
+    }
+    if (_exigees.isEmpty) return const SizedBox.shrink();
+    return CartePortail(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const EnteteSection(titre: 'Pièces demandées'),
+          for (final f in _exigees)
+            LigneListe(
+              titre: f.texte('libelle'),
+              detail: f.texteOuNul('urlDossier') != null
+                  ? 'Fournie avec votre dossier d\'admission'
+                  : f.booleen('fournie')
+                      ? 'Fournie'
+                      : f.booleen('obligatoire')
+                          ? 'Obligatoire, à fournir'
+                          : 'Facultative',
+              action: f.texteOuNul('urlDossier') != null
+                  ? TextButton(
+                      onPressed: () => service.ouvrirRessource(
+                        f.texte('urlDossier'),
+                        nomPropose: f.texte('libelle'),
+                      ),
+                      child: const Text('Voir'),
+                    )
+                  : f.booleen('fournie') || f.texte('typeEtudiant').isEmpty
+                      ? null
+                      : TextButton(
+                          onPressed: () => _fournir(f.texte('typeEtudiant')),
+                          child: const Text('Envoyer'),
+                        ),
+            ),
+        ],
       ),
     );
   }
 
-  /// Libellé d'une nature de pièce.
-  ///
-  /// Cette table traduisait `DIPLOME`, `PHOTO` et `ATTESTATION` — trois codes
-  /// que le serveur n'émet pas — et laissait les vrais retomber sur
-  /// `code.replaceAll('_', ' ')` : l'étudiant lisait « DIPLOME ETAT » en
-  /// capitales. Les libellés viennent désormais des pièces exigées, donc du
-  /// vocabulaire de l'établissement ; ce qui suit n'est que le repli, mis en
-  /// forme au lieu d'être rendu brut.
-  static String _libelleType(String code, [Map<String, String> depuisServeur = const {}]) {
-    if (code.isEmpty) return '';
-    final duServeur = depuisServeur[code];
-    if (duServeur != null && duServeur.isNotEmpty) return duServeur;
+  String _libelleType(String code) {
+    for (final f in _exigees) {
+      if (f.texte('typeEtudiant') == code && f.texte('libelle').isNotEmpty) {
+        return f.texte('libelle');
+      }
+    }
     if (code == 'AUTRE') return 'Autre document';
     final mots = code.toLowerCase().replaceAll('_', ' ');
     return mots.isEmpty ? '' : '${mots[0].toUpperCase()}${mots.substring(1)}';
   }
 
   static (String, Color) _statut(String code) => switch (code.toUpperCase()) {
-        'VALIDE' || 'VALIDEE' || 'ACCEPTE' => ('Validé', AppTheme.statutVert),
-        'REJETE' || 'REFUSE' => ('Rejeté', AppTheme.statutRouge),
+        'VALIDE' || 'VALIDEE' || 'ACCEPTE' => ('Validée', AppTheme.statutVert),
+        'REJETE' || 'REFUSE' => ('Rejetée', AppTheme.statutRouge),
         _ => ('En attente', AppTheme.statutOrange),
       };
-}
-
-class _BoutonTeleverser extends StatefulWidget {
-  final EtudiantAcademiqueService service;
-  final String inscriptionId;
-
-  /// Les pièces exigées, telles que l'établissement les a configurées.
-  final List<Fiche> exigees;
-
-  const _BoutonTeleverser({
-    required this.service,
-    required this.inscriptionId,
-    required this.exigees,
-  });
-
-  @override
-  State<_BoutonTeleverser> createState() => _BoutonTeleverserState();
-}
-
-class _BoutonTeleverserState extends State<_BoutonTeleverser> {
-  bool _envoiEnCours = false;
-  String? _retour;
-  bool _succes = true;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_retour != null)
-          BandeauMessage(
-            message: _retour!,
-            succes: _succes,
-            onFermer: () => setState(() => _retour = null),
-          ),
-        OutlinedButton.icon(
-          onPressed: _envoiEnCours ? null : _televerser,
-          icon: _envoiEnCours
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.upload_file_rounded, size: 18),
-          label: Text(_envoiEnCours ? 'Envoi en cours…' : 'Téléverser une pièce'),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _televerser() async {
-    // Les natures proposées sont celles que l'ÉTABLISSEMENT demande, dans son
-    // vocabulaire, plus « Autre document » — un étudiant a parfois une pièce à
-    // joindre que le règlement n'a pas prévue.
-    //
-    // La liste écrite en dur ici proposait `DIPLOME` et `PHOTO`, absents de
-    // l'énumération du serveur (`DIPLOME_ETAT`, `PHOTO_IDENTITE`) :
-    // `TypeDocument.valueOf` levait, et le dépôt repartait en 400. Téléverser
-    // son diplôme ou sa photo depuis le téléphone n'a jamais fonctionné.
-    final options = <String, String>{
-      for (final f in widget.exigees)
-        if (f.texte('typeEtudiant').isNotEmpty)
-          f.texte('typeEtudiant'): f.booleen('obligatoire')
-              ? '${f.texte('libelle')} (obligatoire)'
-              : f.texte('libelle'),
-      'AUTRE': 'Autre document',
-    };
-
-    final type = await DialogueFormulaire.ouvrir(
-      context,
-      titre: 'Nature de la pièce',
-      libelleValidation: 'Choisir le fichier',
-      champs: [
-        ChampFormulaire(
-          cle: 'type',
-          libelle: 'Type de document',
-          type: TypeChamp.liste,
-          obligatoire: true,
-          valeurInitiale: options.keys.first,
-          options: options,
-        ),
-      ],
-    );
-    if (type == null || !mounted) return;
-
-    final fichier = await Fichiers.choisir();
-    if (fichier == null || !mounted) return;
-
-    // Contrôle avant l'envoi : au-delà de la limite, la connexion est coupée
-    // en amont et l'utilisateur ne voit qu'un « serveur déconnecté ».
-    if (fichier.taille > Fichiers.tailleMaxOctets) {
-      setState(() {
-        _retour = 'Fichier trop lourd (${fichier.tailleLisible}). '
-            'Maximum accepté : ${Fichiers.tailleMaxLisible}.';
-        _succes = false;
-      });
-      return;
-    }
-
-    setState(() => _envoiEnCours = true);
-    try {
-      await widget.service.televerserDocument(
-        inscriptionId: widget.inscriptionId,
-        type: type['type'].toString(),
-        cheminFichier: fichier.chemin,
-        nomFichier: fichier.nom,
-      );
-      if (!mounted) return;
-      setState(() {
-        _retour = 'Pièce déposée. Tirez la liste vers le bas pour l\'y voir.';
-        _succes = true;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _retour = e is ApiException ? e.message : e.toString();
-        _succes = false;
-      });
-    } finally {
-      if (mounted) setState(() => _envoiEnCours = false);
-    }
-  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -313,7 +274,7 @@ class DocumentsOfficielsScreen extends StatelessWidget {
         context.read<AuthProvider>().user?.inscriptionId ?? '';
 
     return EcranRessource(
-      titre: 'Documents officiels',
+      titre: 'Documents délivrés',
       sousTitre: 'Générés et signés par l\'établissement',
       messageVide: 'Aucun document officiel n\'est configuré pour votre '
           'établissement.',
@@ -344,8 +305,6 @@ class DocumentsOfficielsScreen extends StatelessWidget {
       actions: [
         ActionFiche(
           libelle: 'Télécharger',
-          icone: Icons.download_rounded,
-          couleur: AppTheme.statutVert,
           visiblePour: _peutTelecharger,
           executer: (contexte, fiche) async {
             final type = fiche.texte('type');
@@ -358,7 +317,6 @@ class DocumentsOfficielsScreen extends StatelessWidget {
         ),
         ActionFiche(
           libelle: 'Demander',
-          icone: Icons.send_rounded,
           visiblePour: (f) => f.donnees['canRequest'] == true,
           executer: (contexte, fiche) =>
               service.demanderDocument(inscriptionId, fiche.texte('type')),
@@ -464,7 +422,6 @@ class _CarteEtudiantScreenState extends State<CarteEtudiantScreen> {
                 children: [
                   const EnteteSection(
                     titre: 'Informations',
-                    icone: Icons.info_rounded,
                   ),
                   LigneDetail(
                     libelle: 'Numéro de carte',
@@ -509,12 +466,8 @@ class _VisuelCarte extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primary, AppTheme.accent],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
+        color: AppTheme.primary,
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -528,7 +481,7 @@ class _VisuelCarte extends StatelessWidget {
                   carte.texte('universiteNom', defaut: 'GENUC'),
                   style: const TextStyle(
                     color: Colors.white,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     fontSize: 14,
                     letterSpacing: 1.2,
                   ),
@@ -542,7 +495,7 @@ class _VisuelCarte extends StatelessWidget {
             style: const TextStyle(
               color: Colors.white,
               fontSize: 20,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 6),
@@ -550,15 +503,15 @@ class _VisuelCarte extends StatelessWidget {
             [
               carte.texte('filiere'),
               carte.texte('promotion'),
-            ].where((v) => v.isNotEmpty).join(' · '),
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            ].where((v) => v.isNotEmpty).join(', '),
+            style: const TextStyle(color: Colors.white70, fontSize: 14),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
               _ChampCarte(
                 libelle: 'Matricule',
-                valeur: carte.texte('matricule', defaut: '—'),
+                valeur: carte.texte('matricule', defaut: '–'),
               ),
               const SizedBox(width: 24),
               _ChampCarte(
@@ -567,7 +520,7 @@ class _VisuelCarte extends StatelessWidget {
                 // d'étudiant est une PIÈCE. Y imprimer une année que le
                 // serveur n'a pas donnée, c'est la faire mentir — et le
                 // porteur n'a aucun moyen de s'en apercevoir.
-                valeur: carte.texte('anneeAcademique', defaut: '—'),
+                valeur: carte.texte('anneeAcademique', defaut: '–'),
               ),
             ],
           ),
@@ -592,7 +545,7 @@ class _ChampCarte extends StatelessWidget {
           libelle.toUpperCase(),
           style: const TextStyle(
             color: Colors.white60,
-            fontSize: 10,
+            fontSize: 14,
             letterSpacing: 1,
           ),
         ),

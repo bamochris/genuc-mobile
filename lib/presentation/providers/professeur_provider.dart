@@ -53,7 +53,7 @@ class ProfesseurProvider extends ChangeNotifier {
     } on ApiException catch (e) {
       _error = e.message;
     } catch (e) {
-      _error = 'Erreur de chargement du tableau de bord : ${e.runtimeType}';
+      _error = 'Vos données n\'ont pas pu être lues. Réessayez dans un instant.';
     } finally {
       _setLoading(false);
     }
@@ -68,7 +68,7 @@ class ProfesseurProvider extends ChangeNotifier {
       _error = e.message;
       notifyListeners();
     } catch (e) {
-      _error = 'Erreur de chargement du planning : ${e.runtimeType}';
+      _error = 'Vos données n\'ont pas pu être lues. Réessayez dans un instant.';
       notifyListeners();
     }
   }

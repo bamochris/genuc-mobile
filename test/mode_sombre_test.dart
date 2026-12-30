@@ -193,7 +193,7 @@ void main() {
 
       testWidgets('le tiroir ${role.toLowerCase()} est lisible', (tester) async {
         await monterCoque(tester, role);
-        await tester.tap(find.byTooltip('Open navigation menu'));
+        await tester.tap(find.text('Plus'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         verifier(AuditContraste.auditer(tester), 'tiroir $role');
@@ -233,7 +233,6 @@ Destination _coqueComme(String role) => Destination(
       chemin: '/coque/$role',
       libelle: 'Coque $role',
       icone: Icons.dashboard_rounded,
-      couleur: const Color(0xFF185FA5),
       construire: (_) => PortailShell(
         user: User(
           id: '1',

@@ -146,7 +146,7 @@ class _MesRecusScreenState extends State<MesRecusScreen> {
         ],
       ),
       body: _chargement
-          ? Center(child: CircularProgressIndicator(color: AppTheme.primary))
+          ? Center(child: CircularProgressIndicator())
           : _erreur != null
               ? EtatErreur(message: _erreur!, onRetry: _charger)
               : _recus.isEmpty
@@ -190,7 +190,7 @@ class _MesRecusScreenState extends State<MesRecusScreen> {
               'Vos bons de caisse et reçus de paiement\napparaîtront ici automatiquement.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 color: texteSecondaire,
                 height: 1.5,
               ),
@@ -200,10 +200,10 @@ class _MesRecusScreenState extends State<MesRecusScreen> {
               icon: const Icon(Icons.add_rounded),
               label: const Text('Effectuer un paiement'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
+                backgroundColor: AppTheme.bleuPlein(context),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
               ),
               onPressed: () {
                 Navigator.of(context).popUntil((r) => r.isFirst);
@@ -224,7 +224,6 @@ class _MesRecusScreenState extends State<MesRecusScreen> {
   ) {
     return RefreshIndicator(
       onRefresh: _charger,
-      color: AppTheme.primary,
       child: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: _recus.length,
@@ -316,14 +315,14 @@ class _RecuTile extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: fondCarte,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: bordureCarte),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(4),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -334,7 +333,7 @@ class _RecuTile extends StatelessWidget {
                   height: 48,
                   decoration: BoxDecoration(
                     color: fondAccent,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                   child: Icon(
                     estBon ? Icons.receipt_long_rounded : Icons.check_circle_rounded,
@@ -369,7 +368,7 @@ class _RecuTile extends StatelessWidget {
                             child: Text(
                               recu.numero,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: couleurAccent,
                                 fontFamily: 'monospace',
@@ -381,13 +380,13 @@ class _RecuTile extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         'Généré le ${recu.dateAjoutFormate}',
-                        style: TextStyle(fontSize: 11.5, color: texteSecondaire),
+                        style: TextStyle(fontSize: 14, color: texteSecondaire),
                       ),
                       if (recu.referencePaiement != null) ...[
                         const SizedBox(height: 2),
                         Text(
                           'Paiement : ${recu.referencePaiement}',
-                          style: TextStyle(fontSize: 11, color: texteSecondaire),
+                          style: TextStyle(fontSize: 14, color: texteSecondaire),
                         ),
                       ],
                     ],
@@ -401,7 +400,7 @@ class _RecuTile extends StatelessWidget {
                     Text(
                       recu.montantFormate,
                       style: TextStyle(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         fontSize: 16,
                         color: textePrincipal,
                       ),
@@ -413,7 +412,7 @@ class _RecuTile extends StatelessWidget {
                         IconButton(
                           icon: Icon(
                             Icons.picture_as_pdf_rounded,
-                            color: AppTheme.primary,
+                            color: AppTheme.accentLisible(context, AppTheme.primary),
                             size: 22,
                           ),
                           tooltip: 'Voir le PDF',

@@ -78,20 +78,36 @@ class ApiService {
 
   // ─── 2FA (compte authentifié) ────────────────────────────────
 
-  /// `GET /api/auth/2fa/status` → `{enabled: bool}`.
-  Future<bool> getTwoFactorStatus() async {
-    final data = await _get(ApiEndpoints.twoFactorStatus);
-    return data['enabled'] == true;
-  }
+  /// `GET /api/auth/2fa/status` → `{enabled, codeSecours, obligatoire}`.
+  Future<Map<String, dynamic>> getTwoFactorStatus() =>
+      _get(ApiEndpoints.twoFactorStatus);
 
   /// `POST /api/auth/2fa/setup` → `{secret, otpAuthUrl, qrCodeImage}`.
   Future<Map<String, dynamic>> demarrerActivation2fa() =>
       _post(ApiEndpoints.twoFactorSetup);
 
-  /// `POST /api/auth/2fa/confirm` avec le code de l'application d'authentification.
-  Future<void> confirmerActivation2fa(String code) async {
-    await _post(ApiEndpoints.twoFactorConfirm, data: {'code': code});
-  }
+  /// `POST /api/auth/2fa/confirm` → `{message, codeSecours}`.
+  Future<Map<String, dynamic>> confirmerActivation2fa(String code) =>
+      _post(ApiEndpoints.twoFactorConfirm, data: {'code': code});
+
+  /// `POST /api/auth/2fa/code-secours` → `{codeSecours}` ; l'ancien est annulé.
+  Future<Map<String, dynamic>> renouvelerCodeSecours(String code) =>
+      _post(ApiEndpoints.twoFactorCodeSecours, data: {'code': code});
+
+  /// Activation exigée avant d'ouvrir la session : le jeton remplace celle-ci.
+  Future<Map<String, dynamic>> demarrerEnrolement2fa(String jeton) => _post(
+        ApiEndpoints.twoFactorEnrolementDemarrer,
+        data: {'mfaEnrolementToken': jeton},
+      );
+
+  Future<Map<String, dynamic>> confirmerEnrolement2fa(
+    String jeton,
+    String code,
+  ) =>
+      _post(
+        ApiEndpoints.twoFactorEnrolementConfirmer,
+        data: {'mfaEnrolementToken': jeton, 'code': code},
+      );
 
   /// `POST /api/auth/2fa/disable` avec un code valide.
   Future<void> desactiver2fa(String code) async {

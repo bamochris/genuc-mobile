@@ -21,6 +21,11 @@ class ApiEndpoints {
   static const String twoFactorConfirm = '/api/auth/2fa/confirm';
   static const String twoFactorDisable = '/api/auth/2fa/disable';
   static const String twoFactorStatus = '/api/auth/2fa/status';
+  static const String twoFactorCodeSecours = '/api/auth/2fa/code-secours';
+  static const String twoFactorEnrolementDemarrer =
+      '/api/auth/2fa/enrolement/demarrer';
+  static const String twoFactorEnrolementConfirmer =
+      '/api/auth/2fa/enrolement/confirmer';
   static const String twoFactorLoginVerify = '/api/auth/2fa/login-verify';
 
   // ─── Première connexion (dossiers repris des registres) ────
@@ -109,6 +114,17 @@ class ApiEndpoints {
 
   static String etudiantRecours(String utilisateurId) =>
       '/api/etudiant/$utilisateurId/recours';
+  static String etudiantRecoursOuverture(String utilisateurId) =>
+      '/api/etudiant/$utilisateurId/recours/ouverture';
+  static String etudiantNiveau(String inscriptionId) =>
+      '/api/etudiant/portal/$inscriptionId/niveau';
+  static String etudiantReinscription(String inscriptionId) =>
+      '/api/etudiant/portal/$inscriptionId/reinscription';
+  static String etudiantPlageHoraire(String inscriptionId) =>
+      '/api/horaires/etudiant/$inscriptionId/plage';
+  static const String calendrierMien = '/api/calendrier/mien';
+  static String remboursementsEtudiant(String etudiantId) =>
+      '/api/remboursements/etudiant/$etudiantId';
   static String etudiantCoursParUtilisateur(String utilisateurId) =>
       '/api/etudiant/$utilisateurId/cours';
 
@@ -116,8 +132,10 @@ class ApiEndpoints {
   /// UE non validées lors d'un passage avec dette (LMD), et leur solde.
   static String deliberationDettes(String inscriptionId) =>
       '/api/deliberation/inscription/$inscriptionId/dettes';
-  static String deliberationBulletin(String inscriptionId) =>
-      '/api/deliberation/bulletin/$inscriptionId';
+  static String deliberationSemestres(String inscriptionId) =>
+      '/api/deliberation/semestre/inscription/$inscriptionId';
+  static String deliberationCoursARepasser(String inscriptionId, String annee) =>
+      '/api/deliberations/etudiant/$inscriptionId/$annee/cours-a-repasser';
   static const String deliberationEtudiantPdf = '/api/deliberation/etudiant/pdf';
   static String deliberationEtudiant(String inscriptionId, String annee) =>
       '/api/deliberations/etudiant/$inscriptionId/$annee';
@@ -545,8 +563,8 @@ class ApiEndpoints {
   static String stageValider(String id) => '/api/stages/$id/valider';
   static String stageRejeter(String id) => '/api/stages/$id/rejeter';
   static String stageRapport(String stageId) => '/api/stages/$stageId/rapport';
-  static String stageRapportValider(String id) =>
-      '/api/stages/rapports/$id/valider';
+  static String stageRapportValider(String stageId) =>
+      '/api/stages/$stageId/rapport/valider';
 
   // ─── Recherche scientifique ────────────────────────────────
   static const String publications = '/api/recherche/publications';
@@ -563,8 +581,6 @@ class ApiEndpoints {
       '/api/recherche/laboratoires/$professeurId';
 
   // ─── Calendrier, contrats, compte ──────────────────────────
-  static String calendrierUniversite(String universiteId) =>
-      '/api/calendrier/universite/$universiteId';
   static const String mesContrats = '/api/rh/mes-contrats';
   static String utilisateur(String id) => '/api/utilisateurs/$id';
   static String inscriptionsUniversite(String universiteId) =>
@@ -637,9 +653,6 @@ class ApiEndpoints {
   static String bibliothequeProlonger(String empruntId) =>
       '/api/bibliotheque/prolonger/$empruntId';
 
-  // ─── Recours de délibération ───────────────────────────────
-  static String recoursEtudiant(String etudiantId) =>
-      '/api/deliberation/recours/etudiant/$etudiantId';
 
   // ─── Équivalences de diplômes (détail) ─────────────────────
   static String equivalencesEtudiant(String utilisateurId) =>

@@ -129,21 +129,11 @@ class _SaisiePresencesScreenState extends State<SaisiePresencesScreen> {
       titre: 'Saisie manuelle',
       sousTitre: 'Feuille d\'appel',
       onRafraichir: _chargerCours,
-      floatingActionButton: _lignes.isEmpty
+      boutonPrincipal: _lignes.isEmpty
           ? null
-          : FloatingActionButton.extended(
+          : ElevatedButton(
               onPressed: _enregistrement ? null : _enregistrer,
-              icon: _enregistrement
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.save_rounded),
-              label: Text(_enregistrement ? 'Envoi…' : 'Enregistrer'),
+              child: Text(_enregistrement ? 'Envoi…' : 'Enregistrer'),
             ),
       corps: EtatRequete(
         chargement: _chargementCours,
@@ -366,7 +356,7 @@ class _LignePresence extends StatelessWidget {
                     Text(
                       ligne.texte('matricule'),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 14,
                         color: AppTheme.textMutedOf(context),
                       ),
                     ),
@@ -512,21 +502,23 @@ class _HistoriquePresencesScreenState extends State<HistoriquePresencesScreen>
                       ),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontSize: 14,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                     ),
                   ),
                   Text(
                     formatDate(seance.texteOuNul('date')),
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       color: AppTheme.textMutedOf(context),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              BarreProgression(
+              if (total == 0)
+                const Text('Aucune présence relevée')
+              else BarreProgression(
                 valeur: taux,
                 libelle: '$presents présent(s) sur $total',
                 couleur: taux >= 0.75
@@ -560,8 +552,9 @@ class _HistoriquePresencesScreenState extends State<HistoriquePresencesScreen>
         parCours.values.fold<int>(0, (somme, v) => somme + v.$1);
     final totalAttendus =
         parCours.values.fold<int>(0, (somme, v) => somme + v.$2);
-    final tauxGlobal =
-        totalAttendus == 0 ? 0 : (totalPresents * 100 / totalAttendus).round();
+    final tauxGlobal = totalAttendus == 0
+        ? '–'
+        : '${(totalPresents * 100 / totalAttendus).round()} %';
 
     return ListView(
       padding: Responsive.margePage(context),
@@ -570,23 +563,17 @@ class _HistoriquePresencesScreenState extends State<HistoriquePresencesScreen>
         RangeeKpi(
           tuiles: [
             TuileKpi(
-              icone: Icons.percent_rounded,
-              valeur: '$tauxGlobal %',
+              valeur: tauxGlobal,
               libelle: 'Assiduité globale',
-              couleur: tauxGlobal >= 75
-                  ? AppTheme.statutVert
-                  : AppTheme.statutOrange,
             ),
             TuileKpi(
-              icone: Icons.event_available_rounded,
               valeur: '${_seances.length}',
               libelle: 'Séances tenues',
-              couleur: AppTheme.statutBleu,
             ),
           ],
         ),
         const SizedBox(height: 20),
-        const EnteteSection(titre: 'Par classe et par cours', icone: Icons.menu_book_rounded),
+        const EnteteSection(titre: 'Par classe et par cours',),
         for (final entree in parCours.entries) ...[
           CartePortail(
             child: BarreProgression(

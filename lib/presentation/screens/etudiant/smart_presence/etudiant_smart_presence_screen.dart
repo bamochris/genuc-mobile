@@ -287,7 +287,7 @@ class _EtudiantSmartPresenceScreenState
                           'MARQUER MA PRÉSENCE',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
@@ -299,7 +299,7 @@ class _EtudiantSmartPresenceScreenState
                         titre: 'Vérification de la proximité…',
                         sousTitre: 'Comparaison de votre position avec la salle de cours…',
                         icone: Icons.location_searching_rounded,
-                        couleur: Colors.blue,
+                        couleur: AppTheme.accent,
                         enCours: true,
                       )
                     else if (_phase == _Phase.proximiteOk) ...[
@@ -307,7 +307,7 @@ class _EtudiantSmartPresenceScreenState
                         titre: 'Proximité validée',
                         sousTitre: 'Vous êtes bien dans la salle. Scannez maintenant le QR.',
                         icone: Icons.check_circle_rounded,
-                        couleur: Colors.green,
+                        couleur: AppTheme.statutVert,
                         enCours: false,
                       ),
                       const SizedBox(height: 16),
@@ -324,7 +324,7 @@ class _EtudiantSmartPresenceScreenState
                           'RÉESSAYER LA VÉRIFICATION',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
@@ -359,7 +359,7 @@ class _Bandeau extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: couleur.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         message,
@@ -386,11 +386,12 @@ class _CarteVerificationProximite extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final couleur = AppTheme.accentLisible(context, this.couleur);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Row(
@@ -414,7 +415,7 @@ class _CarteVerificationProximite extends StatelessWidget {
                 Text(
                   titre,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: couleur,
                       ),
                 ),
@@ -445,7 +446,7 @@ class _CarteSession extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Column(
@@ -456,7 +457,7 @@ class _CarteSession extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           if (session.coursCode != null && session.coursCode!.isNotEmpty) ...[
             const SizedBox(height: 2),
@@ -506,7 +507,7 @@ class _Ligne extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final affiche = texte.isEmpty ? (fallback ?? '—') : texte;
+    final affiche = texte.isEmpty ? (fallback ?? '–') : texte;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -546,7 +547,7 @@ class _AucuneSession extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text(
@@ -844,7 +845,7 @@ class _CarteScannerState extends State<_CarteScanner>
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Column(
@@ -855,11 +856,11 @@ class _CarteScannerState extends State<_CarteScanner>
             style: Theme.of(context)
                 .textTheme
                 .titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(4),
             child: SizedBox(height: 280, child: _apercu()),
           ),
           if (widget.enCours) ...[
@@ -868,7 +869,7 @@ class _CarteScannerState extends State<_CarteScanner>
               'Validation…',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppTheme.primary,
+                color: AppTheme.accentLisible(context, AppTheme.primary),
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -905,7 +906,7 @@ class _CarteDejaPresent extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: AppTheme.success.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.success.withValues(alpha: 0.45)),
       ),
       child: Column(
@@ -916,7 +917,7 @@ class _CarteDejaPresent extends StatelessWidget {
             'Présence déjà enregistrée',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   color: AppTheme.success,
                 ),
           ),
@@ -931,7 +932,7 @@ class _CarteDejaPresent extends StatelessWidget {
                     'rien de plus à faire.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               height: 1.5,
               color: AppTheme.textSecondaryOf(context),
             ),
@@ -942,7 +943,7 @@ class _CarteDejaPresent extends StatelessWidget {
             'enseignant : lui seul peut arbitrer une présence.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textMutedOf(context),
             ),
           ),
@@ -979,7 +980,7 @@ class _CarteResultat extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: couleur.withValues(alpha: 0.5)),
       ),
       child: Column(
@@ -992,7 +993,7 @@ class _CarteResultat extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .titleMedium
-                ?.copyWith(color: couleur, fontWeight: FontWeight.w800),
+                ?.copyWith(color: couleur, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Text(

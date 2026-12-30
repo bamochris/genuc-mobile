@@ -136,7 +136,7 @@ class _CotesEvaluationScreenState extends State<CotesEvaluationScreen> {
   @override
   Widget build(BuildContext context) {
     final attenue = TextStyle(
-      fontSize: 13,
+      fontSize: 14,
       color: AppTheme.textMutedOf(context),
     );
 
@@ -146,12 +146,11 @@ class _CotesEvaluationScreenState extends State<CotesEvaluationScreen> {
         _classes[_cle]?.nom ?? widget.evaluation.texte('classe'),
         widget.evaluation.texte('coursTitre'),
       ].where((v) => v.isNotEmpty).join(' : '),
-      floatingActionButton: _saisies.isEmpty
+      boutonPrincipal: _saisies.isEmpty
           ? null
-          : FloatingActionButton.extended(
+          : ElevatedButton(
               onPressed: _envoi ? null : _enregistrer,
-              icon: const Icon(Icons.save_rounded),
-              label: Text(_envoi ? 'Enregistrement…' : 'Enregistrer'),
+              child: Text(_envoi ? 'Enregistrement…' : 'Enregistrer'),
             ),
       corps: EtatRequete(
         chargement: _chargement,

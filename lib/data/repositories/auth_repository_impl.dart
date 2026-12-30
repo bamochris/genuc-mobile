@@ -17,7 +17,15 @@ class AuthRepositoryImpl implements AuthRepository {
     required String identifiant,
     required String password,
   }) async {
-    final reponse = await api.login(identifiant: identifiant, password: password);
+    return _resultat(
+      await api.login(identifiant: identifiant, password: password),
+    );
+  }
+
+  Future<LoginResult> _resultat(Map<String, dynamic> reponse) async {
+    if (reponse['mfaEnrolementRequis'] == true) {
+      return LoginEnrolementRequis('${reponse['mfaEnrolementToken']}');
+    }
 
     // Compte protégé par 2FA : aucun cookie n'a été posé, la connexion
     // s'achève par /api/auth/2fa/login-verify.
@@ -35,7 +43,7 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<User> verifyMfaAndLogin({
+  Future<LoginResult> verifyMfaAndLogin({
     required String mfaChallengeToken,
     required String code,
   }) async {
@@ -43,7 +51,7 @@ class AuthRepositoryImpl implements AuthRepository {
       mfaChallengeToken: mfaChallengeToken,
       code: code,
     );
-    return _memoriser(reponse);
+    return _resultat(reponse);
   }
 
   @override
@@ -52,7 +60,6 @@ class AuthRepositoryImpl implements AuthRepository {
     await sessionStorage.clear();
   }
 
-  @override
   @override
   Future<void> changerMotDePasse({
     required String ancienMotDePasse,
@@ -65,7 +72,10 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<bool> statut2fa() => api.getTwoFactorStatus();
+  Future<Statut2fa> statut2fa() async {
+    final s = await api.getTwoFactorStatus();
+    return (active: s['enabled'] == true, obligatoire: s['obligatoire'] == true);
+  }
 
   @override
   Future<TwoFactorSetup> demarrerActivation2fa() async {
@@ -73,8 +83,23 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<void> confirmerActivation2fa(String code) =>
-      api.confirmerActivation2fa(code);
+  Future<String> confirmerActivation2fa(String code) async =>
+      _codeSecours(await api.confirmerActivation2fa(code));
+
+  @override
+  Future<String> renouvelerCodeSecours(String code) async =>
+      _codeSecours(await api.renouvelerCodeSecours(code));
+
+  @override
+  Future<TwoFactorSetup> demarrerEnrolement2fa(String jeton) async =>
+      TwoFactorSetup.fromJson(await api.demarrerEnrolement2fa(jeton));
+
+  @override
+  Future<String> confirmerEnrolement2fa(String jeton, String code) async =>
+      _codeSecours(await api.confirmerEnrolement2fa(jeton, code));
+
+  static String _codeSecours(Map<String, dynamic> reponse) =>
+      '${reponse['codeSecours'] ?? ''}';
 
   @override
   Future<void> desactiver2fa(String code) => api.desactiver2fa(code);

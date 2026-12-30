@@ -284,7 +284,7 @@ class _BibliothequeScreenState extends State<BibliothequeScreen>
                       ),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -422,7 +422,7 @@ class _CarteOuvrage extends StatelessWidget {
                   ouvrage.texte('titre', defaut: 'Ouvrage'),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -439,7 +439,7 @@ class _CarteOuvrage extends StatelessWidget {
           Text(
             ouvrage.texte('auteur', defaut: 'Auteur inconnu'),
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               color: AppTheme.textSecondaryOf(context),
             ),
           ),
@@ -450,7 +450,7 @@ class _CarteOuvrage extends StatelessWidget {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: AppTheme.textSecondaryOf(context),
               ),
             ),

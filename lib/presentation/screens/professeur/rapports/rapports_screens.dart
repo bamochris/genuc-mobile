@@ -140,7 +140,7 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
       titre: _titre,
       sousTitre: widget.type == TypeRapport.presences
           ? 'Assiduité par classe et par cours'
-          : '${_annee ?? 'aucune année ouverte'} · ${_classes[_cle]?.libelle ?? 'aucune classe choisie'}',
+          : '${_annee ?? 'aucune année ouverte'}, ${_classes[_cle]?.libelle ?? 'aucune classe choisie'}',
       onRafraichir: _charger,
       corps: EtatRequete(
         chargement: _chargement,
@@ -223,35 +223,26 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
       RangeeKpi(
         tuiles: [
           TuileKpi(
-            icone: Icons.percent_rounded,
             valeur: '$taux %',
             libelle: 'Taux de réussite',
-            couleur: taux >= 50 ? AppTheme.statutVert : AppTheme.statutRouge,
           ),
           TuileKpi(
-            icone: Icons.groups_rounded,
             valeur: '${notes.length}',
             libelle: 'Étudiants cotés',
-            couleur: AppTheme.statutBleu,
           ),
           TuileKpi(
-            icone: Icons.check_circle_rounded,
             valeur: '$reussites',
             libelle: 'Réussites',
-            couleur: AppTheme.statutVert,
           ),
           TuileKpi(
-            icone: Icons.cancel_rounded,
             valeur: '${notes.length - reussites}',
             libelle: 'Échecs',
-            couleur: AppTheme.statutRouge,
           ),
         ],
       ),
       const SizedBox(height: 20),
       const EnteteSection(
         titre: 'Répartition',
-        icone: Icons.bar_chart_rounded,
       ),
       ..._tranches(notes),
       const SizedBox(height: 16),
@@ -282,7 +273,7 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
                   notes.where((n) => n >= min && n < max).length;
               return BarreProgression(
                 valeur: notes.isEmpty ? 0 : compte / notes.length,
-                libelle: '$libelle — $compte étudiant(s)',
+                libelle: '$libelle : $compte étudiant(s)',
                 couleur: couleur,
               );
             },
@@ -308,12 +299,12 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
                 note.texte(
                   'etudiantNom',
                   alias: const ['nomComplet', 'etudiant'],
-                  defaut: '—',
+                  defaut: '–',
                 ),
               ),
-              Text(note.texte('matricule', defaut: '—')),
+              Text(note.texte('matricule', defaut: '–')),
               Text(
-                _noteDe(note)?.toStringAsFixed(1) ?? '—',
+                _noteDe(note)?.toStringAsFixed(1) ?? '–',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: AppTheme.accentLisible(
@@ -350,13 +341,12 @@ class _RapportProfesseurScreenState extends State<RapportProfesseurScreen> {
     return [
       const EnteteSection(
         titre: 'Assiduité par classe et par cours',
-        icone: Icons.fact_check_rounded,
       ),
       for (final entree in parCours.entries) ...[
         CartePortail(
           child: BarreProgression(
             valeur: entree.value.$2 == 0 ? 0 : entree.value.$1 / entree.value.$2,
-            libelle: '${entree.key} — '
+            libelle: '${entree.key} : '
                 '${entree.value.$1} présences sur ${entree.value.$2}',
             couleur: AppTheme.statutBleu,
           ),

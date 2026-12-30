@@ -3,11 +3,14 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/calendrier_academique.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../data/services/appel_api.dart';
+import '../../../../data/services/commun_service.dart';
 import '../../../../data/services/etudiant_academique_service.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/student_provider.dart';
 import '../../../widgets/etat_widgets.dart';
 import '../../../widgets/portail_widgets.dart';
 import '../cours/supports_etudiant_screen.dart';
@@ -19,7 +22,10 @@ import '../cours/supports_etudiant_screen.dart';
 /// sont donc groupées par jour, dans l'ordre du calendrier, et les trois vues
 /// du web (semaine / examens / événements) deviennent trois onglets.
 class HoraireScreen extends StatefulWidget {
-  const HoraireScreen({super.key});
+  /// 0 : semaine, 1 : examens, 2 : calendrier.
+  final int ongletInitial;
+
+  const HoraireScreen({super.key, this.ongletInitial = 0});
 
   @override
   State<HoraireScreen> createState() => _HoraireScreenState();
@@ -65,23 +71,18 @@ const Map<String, String> _semestres = {
   'S2': 'Second semestre',
 };
 
-/// Étiquette courte portée par la carte d'une séance.
-///
-/// `ANNUEL` y figure, lui : un créneau peut être porté sur l'année, et c'est
-/// une information à montrer même si l'on ne filtre pas dessus.
-const Map<String, String> _semestreCourt = {
-  'S1': 'S1',
-  'S2': 'S2',
-  'ANNUEL': 'Annuel',
-};
-
 class _HoraireScreenState extends State<HoraireScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _onglets = TabController(length: 3, vsync: this);
+  late final TabController _onglets = TabController(
+    length: 3,
+    vsync: this,
+    initialIndex: widget.ongletInitial,
+  );
 
   List<Fiche> _horaires = const [];
   List<Fiche> _examens = const [];
-  List<Fiche> _evenements = const [];
+  Fiche _calendrier = const Fiche({});
+  Fiche _plage = const Fiche({});
   bool _chargement = true;
   String? _erreur;
 
@@ -123,6 +124,7 @@ class _HoraireScreenState extends State<HoraireScreen>
       _erreur = null;
     });
 
+    final commun = context.read<CommunService>();
     final service = context.read<EtudiantAcademiqueService>();
     try {
       // L'échec d'une route ne vide pas les autres, mais il se dit : une
@@ -133,18 +135,26 @@ class _HoraireScreenState extends State<HoraireScreen>
         return const [];
       }
 
-      final resultats = await Future.wait([
+      final (horaires, examens, calendrier, plage) = await (
         service
             .horaire(inscriptionId, semestre: _semestre)
             .catchError((_) => panne('cours')),
         service.examens(inscriptionId).catchError((_) => panne('examens')),
-        service.evenements(inscriptionId).catchError((_) => panne('événements')),
-      ]);
+        commun.calendrier().catchError((_) {
+          panne('calendrier');
+          return const Fiche({});
+        }),
+        service.plageHoraire(inscriptionId).catchError((_) {
+          panne('heures de la vacation');
+          return const Fiche({});
+        }),
+      ).wait;
       if (!mounted) return;
       setState(() {
-        _horaires = resultats[0];
-        _examens = resultats[1];
-        _evenements = resultats[2];
+        _horaires = horaires;
+        _examens = examens;
+        _calendrier = calendrier;
+        _plage = plage;
         _chargement = false;
         if (pannes.isNotEmpty) {
           _erreur = 'Non chargé : ${pannes.join(', ')}. Réessayez dans un instant.';
@@ -204,14 +214,13 @@ class _HoraireScreenState extends State<HoraireScreen>
   Widget build(BuildContext context) {
     return PagePortail(
       titre: 'Mon horaire',
-      sousTitre: 'Cours, examens et événements',
       onRafraichir: _charger,
       bottomAppBar: TabBar(
         controller: _onglets,
         tabs: const [
           Tab(text: 'Semaine'),
           Tab(text: 'Examens'),
-          Tab(text: 'Événements'),
+          Tab(text: 'Calendrier'),
         ],
       ),
       corps: EtatRequete(
@@ -227,6 +236,8 @@ class _HoraireScreenState extends State<HoraireScreen>
               semestre: _semestre,
               chargement: _chargementGrille,
               onSemestre: _changerSemestre,
+              calendrier: _calendrier,
+              plage: _plage,
             ),
             _VueListe(
               fiches: _examens,
@@ -241,7 +252,7 @@ class _HoraireScreenState extends State<HoraireScreen>
                 formatDate(f.texteOuNul('date')),
                 f.texte('heure', alias: const ['heureDebut']),
                 f.texte('salle'),
-              ].where((v) => v.isNotEmpty && v != '—').join(' · '),
+              ].where((v) => v.isNotEmpty && v != '–').join(', '),
               detail: (f) {
                 final coef = f.decimalOuNul('coefficient');
                 final detail = [
@@ -252,23 +263,21 @@ class _HoraireScreenState extends State<HoraireScreen>
                     _ => '',
                   },
                   if (coef != null) 'Coefficient ${coef.toStringAsFixed(0)}',
-                ].where((v) => v.isNotEmpty).join(' · ');
+                ].where((v) => v.isNotEmpty).join(', ');
                 return detail.isEmpty ? null : detail;
               },
-              couleur: AppTheme.statutRouge,
             ),
             _VueListe(
-              fiches: _evenements,
+              fiches: _calendrier.liste('evenements'),
               icone: Icons.event_rounded,
-              messageVide: 'Aucun événement à venir.',
+              messageVide: 'Le calendrier de l\'année n\'est pas encore publié.',
               titre: (f) => f.texte('titre', defaut: 'Événement'),
-              sousTitre: (f) => [
-                formatDate(f.texteOuNul('date')),
-                f.texte('heure'),
-                f.texte('lieu'),
-              ].where((v) => v.isNotEmpty && v != '—').join(' · '),
-              detail: (f) => f.texteOuNul('description'),
-              couleur: AppTheme.statutViolet,
+              sousTitre: periodeEvenement,
+              detail: (f) => [
+                typesEvenement[f.texte('type')] ?? '',
+                if (f.booleen('suspendCours')) 'Pas de cours',
+                f.texte('description'),
+              ].where((v) => v.isNotEmpty).join('\n'),
             ),
           ],
         ),
@@ -277,252 +286,214 @@ class _HoraireScreenState extends State<HoraireScreen>
   }
 }
 
-/// Séances groupées par jour, dans l'ordre du calendrier.
-class _VueSemaine extends StatelessWidget {
+/// La semaine en cours, un jour à la fois : aujourd'hui d'abord.
+class _VueSemaine extends StatefulWidget {
   final List<Fiche> seances;
   final String semestre;
   final bool chargement;
   final ValueChanged<String> onSemestre;
+  final Fiche calendrier;
+  final Fiche plage;
 
   const _VueSemaine({
     required this.seances,
     required this.semestre,
     required this.chargement,
     required this.onSemestre,
+    required this.calendrier,
+    required this.plage,
   });
 
   @override
+  State<_VueSemaine> createState() => _VueSemaineState();
+}
+
+class _VueSemaineState extends State<_VueSemaine> {
+  late DateTime _jour = DateUtils.dateOnly(DateTime.now());
+
+  List<Fiche> _seancesDu(DateTime jour) => widget.seances
+      .where((s) =>
+          s.texte('jour').toUpperCase() == _joursSemaine[jour.weekday - 1] &&
+          // Un semestre choisi à la main se consulte même hors de ses dates.
+          (widget.semestre.isNotEmpty ||
+              creneauALieu(widget.calendrier, s.texte('semestre'), jour)))
+      .toList()
+    ..sort((a, b) => a.texte('heureDebut').compareTo(b.texte('heureDebut')));
+
+  @override
   Widget build(BuildContext context) {
-    if (chargement || seances.isEmpty) {
-      return ListView(
-        padding: Responsive.margePage(context),
-        physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          _FiltreSemestre(choisi: semestre, onChoisir: onSemestre),
-          SizedBox(height: MediaQuery.sizeOf(context).height * 0.10),
-          if (chargement)
-            const Center(child: CircularProgressIndicator())
-          else
-            EtatVide(
-              icon: Icons.calendar_month_rounded,
-              titre: semestre.isEmpty
-                  ? 'Aucune séance à votre horaire.'
-                  : 'Aucune séance au ${_semestres[semestre]!.toLowerCase()}.',
-            ),
-        ],
-      );
+    final lundi = DateUtils.addDaysToDate(_jour, 1 - _jour.weekday);
+    final jours = [
+      for (var i = 0; i < 7; i++) DateUtils.addDaysToDate(lundi, i),
+    ];
+    // Le dimanche n'apparaît que s'il y a cours ou s'il est affiché.
+    if (_jour.weekday != 7 &&
+        !widget.seances.any((s) => s.texte('jour').toUpperCase() == 'SUNDAY')) {
+      jours.removeLast();
     }
-
-    final parJour = <String, List<Fiche>>{};
-    for (final seance in seances) {
-      final jour = seance.texte('jour', defaut: 'AUTRE').toUpperCase();
-      parJour.putIfAbsent(jour, () => []).add(seance);
-    }
-
-    // Les jours inconnus (données incohérentes) sont rejetés en fin de liste
-    // plutôt que masqués : une séance invisible est pire qu'une séance mal
-    // placée.
-    final jours = parJour.keys.toList()
-      ..sort((a, b) {
-        final ia = _joursSemaine.indexOf(a);
-        final ib = _joursSemaine.indexOf(b);
-        return (ia < 0 ? 99 : ia).compareTo(ib < 0 ? 99 : ib);
-      });
-
-    for (final liste in parJour.values) {
-      liste.sort((a, b) =>
-          a.texte('heureDebut').compareTo(b.texte('heureDebut')));
-    }
+    final seances = _seancesDu(_jour);
+    final suspension = suspensionDuJour(widget.calendrier, _jour);
+    final classe = context.watch<StudentProvider>().dashboard?.classe ?? '';
+    final debut = sansSecondes(widget.plage.texte('heureDebut'));
+    final fin = sansSecondes(widget.plage.texte('heureFin'));
 
     return ListView(
       padding: Responsive.margePage(context),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
-        _FiltreSemestre(choisi: semestre, onChoisir: onSemestre),
-        for (final jour in jours) ...[
-          EnteteSection(
-            titre: _libelleJour(jour),
-            icone: Icons.calendar_today_rounded,
-          ),
-          for (final seance in parJour[jour]!) ...[
-            _CarteSeance(seance: seance),
-            const SizedBox(height: 10),
+        if (classe.isNotEmpty)
+          Text(classe, style: Theme.of(context).textTheme.titleMedium),
+        if (debut.isNotEmpty && fin.isNotEmpty)
+          Text('Les cours de votre vacation ont lieu de $debut à $fin.'),
+        const SizedBox(height: 12),
+        FiltreDeroulant<String>(
+          libelle: 'Semestre',
+          valeur: widget.semestre,
+          options: [
+            for (final e in _semestres.entries)
+              DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
-          const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
-
-  static String _libelleJour(String code) {
-    return _jourTraduction[code] ?? code;
-  }
-}
-
-class _CarteSeance extends StatelessWidget {
-  final Fiche seance;
-
-  const _CarteSeance({required this.seance});
-
-  @override
-  Widget build(BuildContext context) {
-    final debut = seance.texte('heureDebut');
-    final fin = seance.texte('heureFin');
-    final creneau = [debut, fin].where((h) => h.isNotEmpty).join(' – ');
-    final accent = AppTheme.accentLisible(context, AppTheme.statutBleu);
-
-    // `HoraireResponse` nomme ces deux champs `salleNom` et `professeurNom`.
-    // On lisait `salle` et `professeur`, qui n'existent dans aucune réponse :
-    // la salle et l'enseignant n'ont donc JAMAIS été affichés — sans erreur
-    // visible, puisqu'un champ absent rend une chaîne vide et que la ligne
-    // était simplement omise. Les noms courts restent en alias : `/planning`
-    // du portail enseignant, lui, sert bien `salle`.
-    final salle = seance.texte('salleNom', alias: const ['salle']);
-    final professeur =
-        seance.texte('professeurNom', alias: const ['professeur']);
-    final semestre = _semestreCourt[seance.texte('semestre')];
-    final coursId = seance.texte('coursId');
-
-    return CartePortail(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 4,
-            height: 46,
-            decoration: BoxDecoration(
-              color: accent,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        seance.texte(
-                          'coursTitre',
-                          alias: const ['titre', 'cours', 'nomCours'],
-                          defaut: 'Séance',
-                        ),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                    ),
-                    // Le semestre n'est porté que par les créneaux déclarés
-                    // depuis la V66. Absent, aucune pastille : afficher
-                    // « Annuel » par défaut affirmerait un découpage que
-                    // l'établissement n'a jamais déclaré.
-                    if (semestre != null) ...[
-                      const SizedBox(width: 8),
-                      Pastille(texte: semestre, couleur: AppTheme.statutViolet),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    if (creneau.isNotEmpty)
-                      _Meta(icone: Icons.schedule_rounded, texte: creneau),
-                    if (salle.isNotEmpty)
-                      _Meta(icone: Icons.room_rounded, texte: salle),
-                    if (professeur.isNotEmpty)
-                      _Meta(icone: Icons.person_rounded, texte: professeur),
-                  ],
-                ),
-                // Le support d'un cours sert PENDANT la séance : c'est ici,
-                // sur le créneau, qu'il doit être à portée — et non seulement
-                // dans un écran que rien ne relie à l'emploi du temps.
-                if (coursId.isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: const Icon(Icons.attach_file_rounded, size: 16),
-                      label: const Text('Supports', style: TextStyle(fontSize: 12)),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              SupportsEtudiantScreen(coursIdInitial: coursId),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Sélecteur de semestre de la vue « Semaine ».
-///
-/// Une grille était ANNUELLE par construction : celle du premier semestre
-/// restait affichée au second. La V66 a donné un semestre aux créneaux ; c'est
-/// ici que l'étudiant s'en sert.
-class _FiltreSemestre extends StatelessWidget {
-  final String choisi;
-  final ValueChanged<String> onChoisir;
-
-  const _FiltreSemestre({required this.choisi, required this.onChoisir});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
+          onChange: (v) => widget.onSemestre(v ?? ''),
+        ),
+        const SizedBox(height: 12),
+        Row(
           children: [
-            for (final entree in _semestres.entries)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(entree.value),
-                  selected: choisi == entree.key,
-                  onSelected: (_) => onChoisir(entree.key),
+            for (final jour in jours)
+              Expanded(
+                child: _CaseJour(
+                  jour: jour,
+                  choisi: jour == _jour,
+                  onTap: () => setState(() => _jour = jour),
                 ),
               ),
           ],
         ),
-      ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: () => setState(
+                  () => _jour = DateUtils.addDaysToDate(_jour, -7)),
+              child: const Text('Semaine précédente'),
+            ),
+            TextButton(
+              onPressed: () =>
+                  setState(() => _jour = DateUtils.addDaysToDate(_jour, 7)),
+              child: const Text('Semaine suivante'),
+            ),
+          ],
+        ),
+        if (suspension != null)
+          Avertissement(texte: 'Pas de cours ce jour : $suspension.'),
+        if (widget.chargement)
+          const Center(child: CircularProgressIndicator())
+        else
+          CartePortail(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                EnteteSection(
+                  titre: '${_jourTraduction[_joursSemaine[_jour.weekday - 1]]} '
+                      '${formatDateObjet(_jour)}',
+                ),
+                if (seances.isEmpty)
+                  Text(widget.seances.isEmpty
+                      ? 'Votre horaire n\'est pas encore publié.'
+                      : 'Aucun cours ce jour.'),
+                for (final s in seances) LigneSeance(seance: s),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
 
-class _Meta extends StatelessWidget {
-  final IconData icone;
-  final String texte;
+/// Une séance de l'horaire : l'heure, le cours, puis la salle et le professeur.
+class LigneSeance extends StatelessWidget {
+  final Fiche seance;
 
-  const _Meta({required this.icone, required this.texte});
+  const LigneSeance({super.key, required this.seance});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icone, size: 13, color: AppTheme.textMutedOf(context)),
-        const SizedBox(width: 4),
-        Text(
-          texte,
-          style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context)),
+    final coursId = seance.texte('coursId');
+    return LigneListe(
+      heure: [seance.texte('heureDebut'), seance.texte('heureFin')]
+          .where((h) => h.isNotEmpty)
+          .join('\n'),
+      titre: seance.texte(
+        'coursTitre',
+        alias: const ['titre', 'cours', 'nomCours'],
+        defaut: 'Séance',
+      ),
+      detail: [
+        seance.texte('salleNom', alias: const ['salle']),
+        seance.texte('professeurNom', alias: const ['professeur']),
+      ].where((t) => t.isNotEmpty).join(', '),
+      action: coursId.isEmpty
+          ? null
+          : TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      SupportsEtudiantScreen(coursIdInitial: coursId),
+                ),
+              ),
+              child: const Text('Supports'),
+            ),
+    );
+  }
+}
+
+class _CaseJour extends StatelessWidget {
+  final DateTime jour;
+  final bool choisi;
+  final VoidCallback onTap;
+
+  const _CaseJour({
+    required this.jour,
+    required this.choisi,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final couleur = choisi ? Colors.white : AppTheme.textPrimaryOf(context);
+    final nom = _jourTraduction[_joursSemaine[jour.weekday - 1]]!;
+    return Semantics(
+      selected: choisi,
+      button: true,
+      label: '$nom ${jour.day}',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 54),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: choisi
+                ? AppTheme.bleuPlein(context)
+                : AppTheme.glass(context),
+            border: Border.all(color: AppTheme.borderOf(context)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(nom.substring(0, 3),
+                  style: TextStyle(fontSize: 14, color: couleur)),
+              Text(
+                '${jour.day}',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: couleur,
+                ),
+              ),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -536,7 +507,6 @@ class _VueListe extends StatelessWidget {
   final String Function(Fiche) titre;
   final String Function(Fiche) sousTitre;
   final String? Function(Fiche) detail;
-  final Color couleur;
 
   const _VueListe({
     required this.fiches,
@@ -545,7 +515,6 @@ class _VueListe extends StatelessWidget {
     required this.titre,
     required this.sousTitre,
     required this.detail,
-    required this.couleur,
   });
 
   @override
@@ -569,44 +538,11 @@ class _VueListe extends StatelessWidget {
         final fiche = fiches[i];
         final complement = detail(fiche);
         return CartePortail(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              IconePlaque(icone: icone, couleur: couleur, taille: 38),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      titre(fiche),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      sousTitre(fiche),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondaryOf(context),
-                      ),
-                    ),
-                    if (complement != null && complement.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        complement,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textMutedOf(context),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+          child: LigneListe(
+            titre: titre(fiche),
+            detail: [sousTitre(fiche), complement ?? '']
+                .where((t) => t.isNotEmpty)
+                .join('\n'),
           ),
         );
       },

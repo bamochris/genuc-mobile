@@ -112,28 +112,20 @@ class _PresencesEtudiantScreenState extends State<PresencesEtudiantScreen> {
             RangeeKpi(
               tuiles: [
                 TuileKpi(
-                  icone: Icons.percent_rounded,
                   valeur: '$taux %',
                   libelle: 'Taux de présence',
-                  couleur: taux >= 75 ? AppTheme.statutVert : AppTheme.statutOrange,
                 ),
                 TuileKpi(
-                  icone: Icons.check_circle_rounded,
                   valeur: '$presents',
                   libelle: 'Présences',
-                  couleur: AppTheme.statutVert,
                 ),
                 TuileKpi(
-                  icone: Icons.schedule_rounded,
                   valeur: '$retards',
                   libelle: 'Retards',
-                  couleur: AppTheme.statutOrange,
                 ),
                 TuileKpi(
-                  icone: Icons.cancel_rounded,
                   valeur: '$absents',
                   libelle: 'Absences',
-                  couleur: AppTheme.statutRouge,
                 ),
               ],
             ),
@@ -240,7 +232,7 @@ class _CartePresence extends StatelessWidget {
                   ),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                 ),
               ),
@@ -260,9 +252,9 @@ class _CartePresence extends StatelessWidget {
                 presence.texte('coursCode'),
               if (presence.texte('heureArrivee').isNotEmpty)
                 'arrivée ${presence.texte('heureArrivee')}',
-            ].join(' · '),
+            ].join(', '),
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textSecondaryOf(context),
             ),
           ),
@@ -276,7 +268,7 @@ class _CartePresence extends StatelessWidget {
               'Justificatif à présenter à l\'enseignant du cours : '
               'lui seul peut lever l\'absence.',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 14,
                 fontStyle: FontStyle.italic,
                 color: AppTheme.textMutedOf(context),
               ),

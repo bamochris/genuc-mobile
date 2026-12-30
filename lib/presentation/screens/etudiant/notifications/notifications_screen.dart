@@ -126,7 +126,7 @@ class _BarreFiltre extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Row(
@@ -145,7 +145,7 @@ class _BarreFiltre extends StatelessWidget {
                   ..._types.entries.map(
                     (e) => DropdownMenuItem<String?>(
                       value: e.key,
-                      child: Text('${e.key} — ${e.value}'),
+                      child: Text('${e.key} : ${e.value}'),
                     ),
                   ),
                 ],
@@ -204,7 +204,7 @@ class _NotificationTile extends StatelessWidget {
         color: nonLue
             ? couleur.withValues(alpha: 0.08)
             : Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: nonLue
               ? couleur.withValues(alpha: 0.4)
@@ -214,7 +214,7 @@ class _NotificationTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconePlaque(icone: _icone(), couleur: couleur, taille: 42),
+          IconePlaque(icone: _icone(), taille: 42),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -246,7 +246,7 @@ class _NotificationTile extends StatelessWidget {
                   notification.dateAffichee,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppTheme.textSecondaryOf(context),
-                        fontSize: 11,
+                        fontSize: 14,
                       ),
                 ),
               ],

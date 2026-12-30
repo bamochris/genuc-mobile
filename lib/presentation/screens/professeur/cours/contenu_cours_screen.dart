@@ -130,7 +130,7 @@ class _RappelAvancement extends StatelessWidget {
               'contenus que vos étudiants liront sur la page du cours. Les '
               'devoirs, eux, se publient depuis « Travaux ».',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 height: 1.45,
                 color: AppTheme.textSecondaryOf(context),
               ),

@@ -165,17 +165,17 @@ class _CoursCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final couleur = _couleurProgression();
+    final couleur = AppTheme.accentLisible(context, _couleurProgression());
     final progression = cours.progression ?? 0;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(4),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(color: AppTheme.borderOf(context)),
         ),
         child: Column(
@@ -191,9 +191,9 @@ class _CoursCard extends StatelessWidget {
                       Text(
                         cours.code,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppTheme.primary,
+                              color: AppTheme.accentLisible(context, AppTheme.primary),
                               fontWeight: FontWeight.w700,
-                              fontSize: 11,
+                              fontSize: 14,
                             ),
                       ),
                       const SizedBox(height: 2),
@@ -214,7 +214,7 @@ class _CoursCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               '${cours.enseignant ?? 'Professeur non assigné'}'
-              '${cours.credits > 0 ? '  •  ${cours.credits} crédits' : ''}',
+              '${cours.credits > 0 ? ', ${cours.credits} crédits' : ''}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppTheme.textSecondaryOf(context),
                   ),
@@ -239,7 +239,7 @@ class _CoursCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 Text(
-                  '$progression% — ${cours.couleurProgression.libelle}',
+                  '$progression% : ${cours.couleurProgression.libelle}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: couleur,
                         fontWeight: FontWeight.w700,
@@ -263,7 +263,7 @@ class _CoursCard extends StatelessWidget {
                 '${cours.leconsCompletees ?? 0} leçons complétées / ${cours.nbLecons}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppTheme.textSecondaryOf(context),
-                      fontSize: 11,
+                      fontSize: 14,
                     ),
               ),
             ],

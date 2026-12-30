@@ -235,7 +235,7 @@ class _AdresseManquante extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppTheme.statutOrange.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.statutOrange),
       ),
       child: Column(
@@ -326,27 +326,27 @@ class _InformationsAcademiques extends StatelessWidget {
         _InfoRow(
           icon: Icons.account_balance_rounded,
           label: 'Université',
-          value: profile.universite ?? '—',
+          value: profile.universite ?? '–',
         ),
         _InfoRow(
           icon: Icons.business_rounded,
           label: 'Département',
-          value: profile.departement ?? '—',
+          value: profile.departement ?? '–',
         ),
         _InfoRow(
           icon: Icons.book_rounded,
           label: 'Filière',
-          value: profile.filiere ?? '—',
+          value: profile.filiere ?? '–',
         ),
         _InfoRow(
           icon: Icons.stars_rounded,
           label: 'Promotion',
-          value: profile.promotion ?? '—',
+          value: profile.promotion ?? '–',
         ),
         _InfoRow(
           icon: Icons.calendar_today_rounded,
           label: 'Année académique',
-          value: profile.anneeAcademique ?? '—',
+          value: profile.anneeAcademique ?? '–',
         ),
       ],
     );
@@ -377,7 +377,7 @@ class _InformationsContact extends StatelessWidget {
         _InfoRow(
           icon: Icons.location_on_rounded,
           label: 'Adresse',
-          value: profile.adresse ?? '—',
+          value: profile.adresse ?? '–',
         ),
         if (profile.dateNaissance != null)
           _InfoRow(
@@ -476,7 +476,7 @@ class _SectionCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: AppTheme.borderOf(context),
         ),
@@ -532,7 +532,7 @@ class _InfoRow extends StatelessWidget {
                   label,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppTheme.textSecondaryOf(context),
-                    fontSize: 12,
+                    fontSize: 14,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -568,12 +568,12 @@ class _ActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(4),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(
             color: color.withValues(alpha: 0.3),
           ),

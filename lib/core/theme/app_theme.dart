@@ -25,7 +25,7 @@ class AppTheme {
   static const Color surface = Color(0xFFffffff);
   static const Color error = Color(0xFFB42318); // --charte-rouge
   static const Color success = Color(0xFF1D9E75);
-  static const Color info = Color(0xFF0d6efd);
+  static const Color info = accent;
   static const Color warning = Color(0xFFE8930C); // --charte-ambre-plein
 
   /// Texte d'un avertissement, sur le fond ambré (`--charte-ambre-texte`).
@@ -37,7 +37,11 @@ class AppTheme {
   static const Color textSecondary = Color(0xFF555555);
   static const Color textLight = Color(0xFF6b7280);
   static const Color textMuted = Color(0xFF9FB8E0);
-  static const Color border = Color(0xFFe0e0e0);
+  static const Color border = Color(0xFFCBD2DD);
+
+  /// Titre de bloc : texte sombre sur rectangle gris (blanc en sombre).
+  static const Color rectangleTitre = Color(0xFFD3D9E2);
+  static const Color texteRectangle = Color(0xFF0F172A);
   static const Color inputBackground = Color(0xFFfafbfc);
   static const Color errorBg = Color(0xFFFEF3F2); // --charte-rouge-fond
   static const Color errorBorder = Color(0xFFB42318);
@@ -48,9 +52,9 @@ class AppTheme {
   // transparaît sans nuire à la lisibilité du contenu.
   // 84 %, comme `--bg-card` du web : la trame du fond se voit, le texte reste
   // lisible.
-  static const Color glassLight = Color(0xD6FFFFFF); // blanc 84 %
-  static const Color glassDark = Color(0xD61E293B); // ardoise 84 %
-  static const Color borderDark = Color(0xFF334155);
+  static const Color glassLight = Color(0xF0FFFFFF); // blanc 94 %
+  static const Color glassDark = Color(0xF21E293B); // ardoise 95 %
+  static const Color borderDark = Color(0xFF40506A);
 
   // ─── Texte en thème sombre ───
   // Pendants sombres des trois teintes de texte. Les constantes claires
@@ -118,6 +122,19 @@ class AppTheme {
   /// Couleur d'une action qui retire ou interrompt (Supprimer, Rejeter,
   /// Refuser, Révoquer, Annuler une opération) : le rouge de la charte.
   /// Un « Annuler » seul qui ferme une fenêtre reste neutre.
+  static const _bord4 = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  );
+
+  /// Libellé d'une puce : la couleur suit l'état choisi ou non.
+  static Color _surChoix(Color choisi, Color sinon) =>
+      WidgetStateColor.resolveWith(
+          (e) => e.contains(WidgetState.selected) ? choisi : sinon);
+
+  /// Bleu des aplats : boutons, jour choisi.
+  static Color bleuPlein(BuildContext context) =>
+      estSombre(context) ? accentLight : accent;
+
   static Color destructifOf(BuildContext context) => errorOf(context);
 
   /// Rouge plein d'un bouton qui confirme une action destructive, sous un
@@ -369,7 +386,6 @@ class AppTheme {
   static const Color statutVert = Color(0xFF1D9E75);
   static const Color statutOrange = Color(0xFFC07A2B);
   static const Color statutRouge = Color(0xFFB91C1C);
-  static const Color statutViolet = Color(0xFF6B21A8);
   static const Color statutNavy = Color(0xFF0B1F4A);
 
   /// Le vert de marque, assombri juste assez pour porter un libellé BLANC à
@@ -389,7 +405,8 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: const ColorScheme.light(
         primary: primary,
-        secondary: secondary,
+        secondary: accent,
+        onSecondary: Colors.white,
         surface: surface,
         error: error,
       ),
@@ -397,13 +414,14 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         // Translucide comme la top-bar du portail : le fond de marque
         // transparaît sous la barre.
-        backgroundColor: primary.withValues(alpha: 0.92),
+        backgroundColor: primary,
         foregroundColor: Colors.white,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
         titleTextStyle: textTheme.titleLarge?.copyWith(
           color: Colors.white,
-          fontWeight: FontWeight.bold,
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
         ),
       ),
       // Le bouton d'action flottant NE DÉCLARAIT AUCUNE COULEUR, et Material 3
@@ -416,25 +434,22 @@ class AppTheme {
       // la page. On déclare donc les deux couleurs, plutôt que de les laisser
       // déduire : c'est le même vert que `ElevatedButton`, l'action première
       // ayant la même identité partout dans l'application.
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        // Bleu marine de la charte : 11:1 sous un libellé blanc.
-        backgroundColor: accent,
-        foregroundColor: Colors.white,
-      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
+          elevation: 0,
           // `secondaryLisible` et non `secondary` : cf. sa déclaration — le
           // blanc sur `#1D9E75` ne franchit pas 4,5:1, et c'est le libellé du
           // bouton principal de chaque écran.
           backgroundColor: accent,
           foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          minimumSize: const Size(64, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(4),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
+            fontSize: 16,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
           ),
         ),
       ),
@@ -444,11 +459,13 @@ class AppTheme {
           // même teinte.
           foregroundColor: accent,
           side: const BorderSide(color: accent),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          minimumSize: const Size(64, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(4),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
+            fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -460,22 +477,22 @@ class AppTheme {
         filled: true,
         fillColor: inputBackground,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           borderSide: const BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           borderSide: const BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           borderSide: const BorderSide(color: accent, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         labelStyle: textTheme.bodyMedium?.copyWith(
           color: textPrimary,
           fontWeight: FontWeight.w600,
-          fontSize: 13,
+          fontSize: 15,
         ),
         hintStyle: textTheme.bodyMedium?.copyWith(
           color: textLight,
@@ -483,61 +500,88 @@ class AppTheme {
       ),
       textTheme: textTheme.copyWith(
         bodySmall: textTheme.bodySmall?.copyWith(
+          fontSize: 14,
           fontFamily: 'Inter',
           color: textSecondary,
         ),
         bodyMedium: textTheme.bodyMedium?.copyWith(
+          fontSize: 16,
           fontFamily: 'Inter',
           color: textPrimary,
         ),
         bodyLarge: textTheme.bodyLarge?.copyWith(
+          fontSize: 16,
           fontFamily: 'Inter',
           color: textPrimary,
         ),
         labelLarge: textTheme.labelLarge?.copyWith(
+          fontSize: 16,
           fontFamily: 'Inter',
         ),
         labelMedium: textTheme.labelMedium?.copyWith(
+          fontSize: 14,
           fontFamily: 'Inter',
           color: textSecondary,
         ),
         titleSmall: textTheme.titleSmall?.copyWith(
+          fontSize: 16,
           fontFamily: 'Inter',
           color: textPrimary,
           fontWeight: FontWeight.w700,
         ),
         titleMedium: textTheme.titleMedium?.copyWith(
+          fontSize: 17,
           fontFamily: 'Inter',
           color: textPrimary,
           fontWeight: FontWeight.w700,
         ),
         titleLarge: textTheme.titleLarge?.copyWith(
+          fontSize: 19,
           fontFamily: 'Inter',
           color: textPrimary,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
         ),
       ),
       cardTheme: const CardThemeData(
         color: glassLight,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(8)),
+          borderRadius: BorderRadius.all(Radius.circular(4)),
           side: BorderSide(color: border),
         ),
       ),
-      drawerTheme: const DrawerThemeData(backgroundColor: glassLight),
-      dialogTheme: const DialogThemeData(backgroundColor: surface),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: primary,
+        shape: RoundedRectangleBorder(),
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(4)),
+        ),
+      ),
       // Sans ces trois blocs, les listes, onglets et pastilles retombent sur
       // les valeurs Material par défaut — grises identiques dans les deux
       // thèmes, donc invisibles dans l'un des deux.
       listTileTheme: const ListTileThemeData(
         iconColor: primary,
         textColor: textPrimary,
-        subtitleTextStyle: TextStyle(color: textSecondary, fontSize: 12),
+        subtitleTextStyle: TextStyle(color: textSecondary, fontSize: 14),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((e) =>
+            e.contains(WidgetState.selected) ? Colors.white : null),
+      ),
+      segmentedButtonTheme: const SegmentedButtonThemeData(
+        style: ButtonStyle(shape: WidgetStatePropertyAll(_bord4)),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: const Color(0xFFF4F7FB),
-        labelStyle: textTheme.labelMedium?.copyWith(color: textPrimary),
+        labelStyle: textTheme.labelMedium
+            ?.copyWith(color: _surChoix(Colors.white, textPrimary)),
+        selectedColor: accent,
+        showCheckmark: false,
+        shape: _bord4,
         side: const BorderSide(color: border),
       ),
       tabBarTheme: const TabBarThemeData(
@@ -562,7 +606,8 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: const ColorScheme.dark(
         primary: primaryLight,
-        secondary: secondaryLight,
+        secondary: accentLight,
+        onSecondary: Colors.white,
         surface: Color(0xFF1e293b),
         // `errorDark`, pas `error` : cf. sa déclaration. Material peint avec
         // cette teinte les messages de validation des champs, qui étaient à
@@ -571,13 +616,14 @@ class AppTheme {
       ),
       scaffoldBackgroundColor: const Color(0xFF0f172a),
       appBarTheme: AppBarTheme(
-        backgroundColor: glassDark,
+        backgroundColor: primary,
         foregroundColor: Colors.white,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
         titleTextStyle: textTheme.titleLarge?.copyWith(
           color: Colors.white,
-          fontWeight: FontWeight.bold,
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
         ),
       ),
       // Le bouton d'action flottant NE DÉCLARAIT AUCUNE COULEUR, et Material 3
@@ -590,32 +636,23 @@ class AppTheme {
       // la page. On déclare donc les deux couleurs, plutôt que de les laisser
       // déduire : c'est le même vert que `ElevatedButton`, l'action première
       // ayant la même identité partout dans l'application.
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        // Charte : bleu marine du thème sombre (`#2A5A96`) sous un libellé
-        // blanc, 7:1. Le vert clair d'avant est retiré, comme sur le web.
-        // Vert CLAIR et libellé FONCÉ — l'inversion habituelle des thèmes
-        // sombres. Reprendre le vert du thème clair (`#1D9E75`) sous un
-        // libellé blanc ne donnerait que 3,4:1, et le bouton lui-même se
-        // détacherait mal du fond ardoise. Ici : 8,4:1 pour le libellé, et le
-        // bouton reste la chose la plus visible de l'écran, ce qu'il doit être.
-        backgroundColor: accentLight,
-        foregroundColor: Colors.white,
-      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
+          elevation: 0,
           // Exactement le couple du bouton flottant ci-dessus, et pour la même
           // raison : vert CLAIR sous un libellé FONCÉ. Le vert de marque sous
           // du blanc ne rendait que 3,4:1 — le bouton principal de l'écran
           // était le texte le moins lisible de la page. Ici : 8,4:1.
           backgroundColor: accentLight,
           foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          minimumSize: const Size(64, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(4),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
+            fontSize: 16,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
           ),
         ),
       ),
@@ -626,11 +663,13 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: bleuLienSombre,
           side: BorderSide(color: bleuLienSombre),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          minimumSize: const Size(64, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(4),
           ),
           textStyle: textTheme.labelLarge?.copyWith(
+            fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -639,22 +678,22 @@ class AppTheme {
         filled: true,
         fillColor: const Color(0xFF0f172a),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           borderSide: const BorderSide(color: Color(0xFF475569)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           borderSide: const BorderSide(color: Color(0xFF475569)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           borderSide: BorderSide(color: bleuLienSombre, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         labelStyle: textTheme.bodyMedium?.copyWith(
           color: const Color(0xFF94a3b8),
           fontWeight: FontWeight.w600,
-          fontSize: 13,
+          fontSize: 15,
         ),
         hintStyle: textTheme.bodyMedium?.copyWith(
           // `#64748B` ne rendait que 3,8:1 sur le fond du champ. Un texte
@@ -665,59 +704,86 @@ class AppTheme {
       ),
       textTheme: textTheme.copyWith(
         bodySmall: textTheme.bodySmall?.copyWith(
+          fontSize: 14,
           fontFamily: 'Inter',
           color: textSecondaryDark,
         ),
         bodyMedium: textTheme.bodyMedium?.copyWith(
+          fontSize: 16,
           fontFamily: 'Inter',
           color: const Color(0xFFe2e8f0),
         ),
         bodyLarge: textTheme.bodyLarge?.copyWith(
+          fontSize: 16,
           fontFamily: 'Inter',
           color: const Color(0xFFe2e8f0),
         ),
         labelLarge: textTheme.labelLarge?.copyWith(
+          fontSize: 16,
           fontFamily: 'Inter',
           color: const Color(0xFFe2e8f0),
         ),
         labelMedium: textTheme.labelMedium?.copyWith(
+          fontSize: 14,
           fontFamily: 'Inter',
           color: textSecondaryDark,
         ),
         titleSmall: textTheme.titleSmall?.copyWith(
+          fontSize: 16,
           fontFamily: 'Inter',
           color: textPrimaryDark,
           fontWeight: FontWeight.w700,
         ),
         titleMedium: textTheme.titleMedium?.copyWith(
+          fontSize: 17,
           fontFamily: 'Inter',
           color: const Color(0xFFf1f5f9),
           fontWeight: FontWeight.w700,
         ),
         titleLarge: textTheme.titleLarge?.copyWith(
+          fontSize: 19,
           fontFamily: 'Inter',
           color: const Color(0xFFf1f5f9),
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
         ),
       ),
       cardTheme: const CardThemeData(
         color: glassDark,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(8)),
+          borderRadius: BorderRadius.all(Radius.circular(4)),
           side: BorderSide(color: borderDark),
         ),
       ),
-      drawerTheme: const DrawerThemeData(backgroundColor: glassDark),
-      dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF1e293b)),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: primary,
+        shape: RoundedRectangleBorder(),
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: Color(0xFF1e293b),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(4)),
+        ),
+      ),
       listTileTheme: ListTileThemeData(
         iconColor: bleuLienSombre,
         textColor: textPrimaryDark,
-        subtitleTextStyle: TextStyle(color: textSecondaryDark, fontSize: 12),
+        subtitleTextStyle: TextStyle(color: textSecondaryDark, fontSize: 14),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((e) =>
+            e.contains(WidgetState.selected) ? Colors.white : null),
+      ),
+      segmentedButtonTheme: const SegmentedButtonThemeData(
+        style: ButtonStyle(shape: WidgetStatePropertyAll(_bord4)),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: const Color(0xFF16233A),
-        labelStyle: textTheme.labelMedium?.copyWith(color: textPrimaryDark),
+        labelStyle: textTheme.labelMedium
+            ?.copyWith(color: _surChoix(Colors.white, textPrimaryDark)),
+        selectedColor: accentLight,
+        showCheckmark: false,
+        shape: _bord4,
         side: const BorderSide(color: borderDark),
       ),
       tabBarTheme: TabBarThemeData(

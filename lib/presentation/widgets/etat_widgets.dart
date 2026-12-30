@@ -145,7 +145,7 @@ class SectionCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Column(
@@ -200,7 +200,7 @@ class InfoRow extends StatelessWidget {
                   label,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppTheme.textSecondaryOf(context),
-                        fontSize: 12,
+                        fontSize: 14,
                       ),
                 ),
                 const SizedBox(height: 2),
@@ -241,13 +241,13 @@ class PillBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: fond,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         label,
         style: TextStyle(
           color: texte,
-          fontSize: 11,
+          fontSize: 14,
           fontWeight: FontWeight.w700,
         ),
       ),

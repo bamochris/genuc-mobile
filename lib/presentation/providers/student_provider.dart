@@ -42,10 +42,6 @@ class StudentProvider extends ChangeNotifier {
   List<FraisAcademique> get fraisAPayer => _fraisAPayer;
   List<Paiement> get historiquePaiements => _historiquePaiements;
 
-  // Paiements validés éligibles pour un remboursement
-  List<Paiement> get paiementsValides =>
-      _historiquePaiements.where((p) => p.estValide).toList();
-
   /// Charge en une passe ce dont le tableau de bord a besoin.
   ///
   /// Les appels partent en parallèle : enchaînés, ils cumulaient leurs
@@ -70,7 +66,7 @@ class StudentProvider extends ChangeNotifier {
     } on ApiException catch (e) {
       _error = e.message;
     } catch (e) {
-      _error = 'Erreur de chargement : ${e.runtimeType}';
+      _error = 'Vos données n\'ont pas pu être lues. Réessayez dans un instant.';
     } finally {
       _setLoading(false);
     }
@@ -215,7 +211,7 @@ class StudentProvider extends ChangeNotifier {
     } on ApiException catch (e) {
       _error = e.message;
     } catch (e) {
-      _error = 'Erreur de chargement : ${e.runtimeType}';
+      _error = 'Vos données n\'ont pas pu être lues. Réessayez dans un instant.';
     } finally {
       _setLoading(false);
     }

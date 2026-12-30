@@ -115,11 +115,11 @@ class _SecondeSessionState extends State<SecondeSession> {
               _dejaCotee(n) ||
               (n.decimalOuNul('noteRetenue', alias: const ['noteFinale']) ??
                       0) <
-                  10,
+                  widget.ponderation.seuilReussite,
         )
         .toList();
     final attenue = TextStyle(
-      fontSize: 13,
+      fontSize: 14,
       color: AppTheme.textMutedOf(context),
     );
 
@@ -135,13 +135,18 @@ class _SecondeSessionState extends State<SecondeSession> {
         Text(
           'Seule la cote d\'examen change. La moyenne annuelle reste celle de '
           'la première session, et la cote retenue ne descend pas sous celle '
-          'déjà obtenue.',
+          'déjà obtenue. Inscrivez 0 pour un étudiant absent.',
           style: attenue,
         ),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
-          title: const Text('Afficher aussi les étudiants qui ont 10 ou plus'),
+          title: Text(
+            'Afficher aussi les étudiants qui ont '
+            '${widget.ponderation.seuilReussite
+                .toString()
+                .replaceAll(RegExp(r'\.0$'), '')} ou plus',
+          ),
           value: _tous,
           onChanged: (v) => setState(() => _tous = v ?? false),
         ),
@@ -179,7 +184,7 @@ class _SecondeSessionState extends State<SecondeSession> {
     final retenue = _saisies.containsKey(n.id)
         ? widget.ponderation.secondeSession(n, _saisies[n.id])
         : n.decimalOuNul('noteRetenue');
-    String cote(double? v) => v == null ? '—' : v.toStringAsFixed(2);
+    String cote(double? v) => v == null ? '–' : v.toStringAsFixed(2);
 
     return CartePortail(
       key: ValueKey('seconde-${n.id}'),

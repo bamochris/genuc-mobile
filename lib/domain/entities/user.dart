@@ -7,6 +7,9 @@ class User {
   final String? departementId;
   final bool? compteActive;
   final String? inscriptionId;
+
+  /// Dossier étudiant : ni le compte ([id]) ni l'inscription.
+  final String? etudiantId;
   final String? photoProfil;
   final bool? twoFactorEnabled;
 
@@ -19,6 +22,7 @@ class User {
     this.departementId,
     this.compteActive,
     this.inscriptionId,
+    this.etudiantId,
     this.photoProfil,
     this.twoFactorEnabled,
   });
@@ -33,6 +37,7 @@ class User {
       departementId: json['departementId']?.toString(),
       compteActive: json['compteActive'] as bool?,
       inscriptionId: json['inscriptionId']?.toString(),
+      etudiantId: json['etudiantId']?.toString(),
       photoProfil: json['photoProfil'] as String?,
       twoFactorEnabled: json['twoFactorEnabled'] as bool?,
     );
@@ -72,6 +77,7 @@ class User {
       departementId: autre.departementId ?? departementId,
       compteActive: autre.compteActive ?? compteActive,
       inscriptionId: autre.inscriptionId ?? inscriptionId,
+      etudiantId: autre.etudiantId ?? etudiantId,
       photoProfil: autre.photoProfil ?? photoProfil,
       twoFactorEnabled: autre.twoFactorEnabled ?? twoFactorEnabled,
     );
@@ -87,6 +93,7 @@ class User {
       if (departementId != null) 'departementId': departementId,
       if (compteActive != null) 'compteActive': compteActive,
       if (inscriptionId != null) 'inscriptionId': inscriptionId,
+      if (etudiantId != null) 'etudiantId': etudiantId,
       if (photoProfil != null) 'photoProfil': photoProfil,
       if (twoFactorEnabled != null) 'twoFactorEnabled': twoFactorEnabled,
     };

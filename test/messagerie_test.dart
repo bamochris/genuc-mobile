@@ -103,7 +103,7 @@ void main() {
     testWidgets('reçus et envoyés, avec leurs actions', (tester) async {
       await monter(tester);
 
-      expect(find.text('Reçus (1 · 1 non lu)'), findsOneWidget);
+      expect(find.text('Reçus (1, 1 non lu)'), findsOneWidget);
       expect(find.text('Réunion pédagogique'), findsOneWidget);
       expect(find.text('De : Direction'), findsOneWidget);
       expect(find.text('Nouveau'), findsOneWidget);

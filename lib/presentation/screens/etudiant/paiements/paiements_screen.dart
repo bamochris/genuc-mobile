@@ -153,33 +153,33 @@ class _BoutonTachPay extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(4),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: fondCarte,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.primary.withValues(alpha: .25), width: 1.5),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: AppTheme.borderOf(context)),
         ),
         child: Row(children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(4),
             child: Image.asset('assets/images/logo-tachpay.png', height: 30),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(visible ? 'Payer mes frais maintenant' : 'TachPay',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: textePrincipal)),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: textePrincipal)),
               const SizedBox(height: 2),
-              Text(visible ? 'Mobile money — simple et sécurisé' : 'Aucun frais à payer',
-                  style: TextStyle(fontSize: 12, color: texteSecondaire)),
+              Text(visible ? 'Par mobile money' : 'Aucun frais à payer',
+                  style: TextStyle(fontSize: 14, color: texteSecondaire)),
             ]),
           ),
           if (visible)
             Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(color: AppTheme.primary, borderRadius: BorderRadius.circular(9)),
-              child: const Text('Payer', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12))),
+              decoration: BoxDecoration(color: AppTheme.bleuPlein(context), borderRadius: BorderRadius.circular(4)),
+              child: const Text('Payer', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14))),
         ]),
       ),
     );
@@ -194,52 +194,27 @@ class _StatsFinancieres extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reste = situation.totalReste;
-    final couleurReste = reste > 0 ? AppTheme.error : AppTheme.success;
 
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _StatFinancier(
-                icon: Icons.receipt_long_rounded,
-                label: 'Total attendu',
-                valeur: formatMontant(situation.totalAttendu),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _StatFinancier(
-                icon: Icons.check_circle_rounded,
-                label: 'Déjà payé',
-                valeur: formatMontant(situation.totalPaye),
-                couleur: AppTheme.success,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _StatFinancier(
-                icon: Icons.warning_amber_rounded,
-                label: reste > 0 ? 'Reste à payer' : 'Soldé',
-                valeur: formatMontant(reste),
-                couleur: couleurReste,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _StatFinancier(
-                icon: Icons.trending_up_rounded,
-                label: 'Taux de couverture',
-                valeur: '${situation.pourcentage.round()}%',
-                couleur: AppTheme.info,
-              ),
-            ),
-          ],
-        ),
+        RangeeKpi(tuiles: [
+          TuileKpi(
+            libelle: 'Total attendu',
+            valeur: formatMontant(situation.totalAttendu),
+          ),
+          TuileKpi(
+            libelle: 'Déjà payé',
+            valeur: formatMontant(situation.totalPaye),
+          ),
+          TuileKpi(
+            libelle: reste > 0 ? 'Reste à payer' : 'Soldé',
+            valeur: formatMontant(reste),
+          ),
+          TuileKpi(
+            libelle: 'Taux de couverture',
+            valeur: '${situation.pourcentage.round()} %',
+          ),
+        ]),
         const SizedBox(height: 12),
         _BarreProgression(pourcentage: situation.pourcentage),
         if (situation.devisesMultiples) ...[
@@ -260,7 +235,7 @@ class _TotauxParDevise extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(fontSize: 13, color: AppTheme.textSecondaryOf(context));
+    final style = TextStyle(fontSize: 14, color: AppTheme.textSecondaryOf(context));
     return CartePortail(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,69 +247,12 @@ class _TotauxParDevise extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
-                '${e.key} — attendu ${formatMontant(e.value.attendu, e.key)}, '
+                '${e.key} : attendu ${formatMontant(e.value.attendu, e.key)}, '
                 'payé ${formatMontant(e.value.paye, e.key)}, '
                 'reste ${formatMontant(e.value.reste, e.key)}',
                 style: style,
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatFinancier extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String valeur;
-  final Color? couleur;
-
-  const _StatFinancier({
-    required this.icon,
-    required this.label,
-    required this.valeur,
-    this.couleur,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Dark : le montant par défaut passe en orange clair (le bleu nuit de
-    // marque disparaît sur l'ardoise) ; clair : bleu conservé.
-    final teinte = couleur ??
-        (Theme.of(context).brightness == Brightness.dark
-            ? const Color(0xFFFFB74D)
-            : AppTheme.primary);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderOf(context)),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: teinte, size: 26),
-          const SizedBox(height: 8),
-          Text(
-            valeur,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: teinte,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppTheme.textSecondaryOf(context),
-                  fontSize: 10,
-                ),
-          ),
         ],
       ),
     );
@@ -354,7 +272,7 @@ class _BarreProgression extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Column(
@@ -372,12 +290,12 @@ class _BarreProgression extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: p / 100,
               minHeight: 10,
               backgroundColor: AppTheme.borderOf(context),
-              color: p >= 80 ? AppTheme.success : AppTheme.primary,
+              color: p >= 80 ? AppTheme.success : AppTheme.bleuPlein(context),
             ),
           ),
         ],
@@ -408,7 +326,7 @@ class _Onglets extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Row(
@@ -416,13 +334,13 @@ class _Onglets extends StatelessWidget {
           final actif = onglet == i;
           return Expanded(
             child: InkWell(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(4),
               onTap: () => onChangerOnglet(i),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: actif ? AppTheme.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
+                  color: actif ? AppTheme.bleuPlein(context) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
                   labels[i],
@@ -430,7 +348,7 @@ class _Onglets extends StatelessWidget {
                   style: TextStyle(
                     color: actif ? Colors.white : AppTheme.textSecondaryOf(context),
                     fontWeight: FontWeight.w700,
-                    fontSize: 13,
+                    fontSize: 14,
                   ),
                 ),
               ),
@@ -453,7 +371,7 @@ class _FraisAPayer extends StatelessWidget {
       return const EtatVide(
         icon: Icons.task_alt_rounded,
         titre: 'Aucun frais à payer',
-        message: 'Vous êtes à jour !',
+        message: 'Vous êtes à jour',
       );
     }
 
@@ -483,7 +401,7 @@ class _DetteTile extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(
           color: enRetard
               ? AppTheme.error.withValues(alpha: 0.4)
@@ -512,7 +430,7 @@ class _DetteTile extends StatelessWidget {
                         dette.code,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: AppTheme.textSecondaryOf(context),
-                              fontSize: 11,
+                              fontSize: 14,
                             ),
                       ),
                   ],
@@ -526,9 +444,9 @@ class _DetteTile extends StatelessWidget {
                     formatMontant(dette.reste),
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: enRetard
-                              ? AppTheme.error
+                              ? AppTheme.errorOf(context)
                               : AppTheme.textPrimaryOf(context),
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                   ),
                   if (enRetard) const PillBadge(label: 'En retard', color: AppTheme.error),
@@ -542,7 +460,7 @@ class _DetteTile extends StatelessWidget {
               'Échéance : ${formatDate(dette.dateEcheance)}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: AppTheme.textSecondaryOf(context),
-                    fontSize: 11,
+                    fontSize: 14,
                   ),
             ),
           ],
@@ -554,13 +472,13 @@ class _DetteTile extends StatelessWidget {
                 'Payé : ${formatMontant(dette.montantPaye)} / ${formatMontant(dette.montant)}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppTheme.textSecondaryOf(context),
-                      fontSize: 11,
+                      fontSize: 14,
                     ),
               ),
               Text(
                 '${dette.pourcentagePaye.round()}%',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: couleurStatut,
+                      color: AppTheme.accentLisible(context, couleurStatut),
                       fontWeight: FontWeight.w700,
                     ),
               ),
@@ -617,7 +535,7 @@ class _PaiementTile extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Row(
@@ -626,7 +544,6 @@ class _PaiementTile extends StatelessWidget {
             icone: paiement.estValide
                 ? Icons.check_circle_rounded
                 : Icons.schedule_rounded,
-            couleur: couleur,
             taille: 42,
           ),
           const SizedBox(width: 12),
@@ -643,10 +560,10 @@ class _PaiementTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${formatDate(paiement.datePaiement, avecHeure: true)} • ${paiement.libelleMode}',
+                  '${formatDate(paiement.datePaiement, avecHeure: true)}, ${paiement.libelleMode}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppTheme.textSecondaryOf(context),
-                        fontSize: 11,
+                        fontSize: 14,
                       ),
                 ),
                 if (paiement.type.isNotEmpty)
@@ -654,7 +571,7 @@ class _PaiementTile extends StatelessWidget {
                     paiement.type.replaceAll('_', ' ').toLowerCase(),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppTheme.textSecondaryOf(context),
-                          fontSize: 11,
+                          fontSize: 14,
                         ),
                   ),
               ],
@@ -667,7 +584,7 @@ class _PaiementTile extends StatelessWidget {
               Text(
                 formatMontant(paiement.montant, paiement.devise),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
               ),
               const SizedBox(height: 4),

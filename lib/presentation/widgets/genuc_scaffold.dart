@@ -12,7 +12,6 @@ class GenucScaffold extends StatelessWidget {
   final Widget body;
   final PreferredSizeWidget? appBar;
   final Widget? drawer;
-  final Widget? floatingActionButton;
   final Widget? bottomNavigationBar;
 
   const GenucScaffold({
@@ -20,7 +19,6 @@ class GenucScaffold extends StatelessWidget {
     required this.body,
     this.appBar,
     this.drawer,
-    this.floatingActionButton,
     this.bottomNavigationBar,
   });
 
@@ -34,7 +32,6 @@ class GenucScaffold extends StatelessWidget {
           backgroundColor: Colors.transparent,
           appBar: appBar,
           drawer: drawer,
-          floatingActionButton: floatingActionButton,
           bottomNavigationBar: bottomNavigationBar,
           body: body,
         ),

@@ -8,10 +8,12 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../data/services/appel_api.dart';
 import '../../../../data/services/commun_service.dart';
 import '../../../../data/services/etudiant_academique_service.dart';
+import '../../../navigation/portail_shell.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
 import '../../commun/ecran_ressource.dart';
+import '../travaux/travaux_tfc_stages_screens.dart' show verifierTaille;
 import 'transfert_demande_screen.dart';
 
 /// Module « Démarches » du portail étudiant.
@@ -26,10 +28,10 @@ import 'transfert_demande_screen.dart';
 (String, Color)? statutDemande(String code) => switch (code.toUpperCase()) {
       'BROUILLON' => ('Brouillon', AppTheme.statutNavy),
       'SOUMISE' => ('Soumise', AppTheme.statutOrange),
-      'EN_VERIFICATION_ADMIN' => ('Vérification', AppTheme.statutBleu),
+      'EN_VERIFICATION_ADMIN' => ('Vérification administrative', AppTheme.statutBleu),
       'COMPLEMENTS_DEMANDES' => ('Compléments demandés', AppTheme.statutOrange),
-      'EN_AVIS_DEPARTEMENT' => ('Avis département', AppTheme.statutViolet),
-      'EN_AVIS_DOYEN' => ('Avis doyen', AppTheme.statutViolet),
+      'EN_AVIS_DEPARTEMENT' => ('Avis département', AppTheme.statutBleu),
+      'EN_AVIS_DOYEN' => ('Avis du responsable', AppTheme.statutBleu),
       'EN_VALIDATION_SG' => ('Validation SG', AppTheme.statutBleu),
       'VALIDEE' || 'VALIDE' => ('Validée', AppTheme.statutVert),
       'REFUSEE' || 'REFUSE' || 'REJETE' => ('Refusée', AppTheme.statutRouge),
@@ -121,7 +123,7 @@ String titreTransfert(Fiche f) {
     alias: const ['universiteDestination', 'destination'],
   );
   if (filiere.isNotEmpty && etablissement.isNotEmpty) {
-    return '$filiere — $etablissement';
+    return '$filiere, $etablissement';
   }
   if (filiere.isNotEmpty) return filiere;
   if (etablissement.isNotEmpty) return etablissement;
@@ -168,8 +170,44 @@ class MesDemandesScreen extends StatelessWidget {
             LigneDetail(libelle: 'Motif', valeur: f.texte('motif')),
         ],
       ),
+      actions: [
+        ActionFiche(
+          libelle: 'Soumettre',
+          visiblePour: _estACompleter,
+          executer: (ctx, f) => service.soumettreDemande(f.id),
+        ),
+        ActionFiche(
+          libelle: 'Ajouter une pièce',
+          visiblePour: _estACompleter,
+          executer: (ctx, f) async {
+            final fichier = await Fichiers.choisir();
+            if (fichier == null) return;
+            await service.joindreADemande(f.id, verifierTaille(fichier));
+          },
+        ),
+        ActionFiche(
+          libelle: 'Annuler la demande',
+          destructif: true,
+          visiblePour: (f) =>
+              const {'BROUILLON', 'SOUMISE'}.contains(f.texte('statut')),
+          executer: (ctx, f) async {
+            final confirme = await confirmer(
+              ctx,
+              titre: 'Annuler la demande',
+              texte: 'Cette demande sera annulée. Cette action est '
+                  'irréversible.',
+              action: 'Annuler la demande',
+              retour: 'Garder',
+            );
+            if (confirme) await service.annulerDemande(f.id);
+          },
+        ),
+      ],
     );
   }
+
+  static bool _estACompleter(Fiche f) =>
+      const {'BROUILLON', 'COMPLEMENTS_DEMANDES'}.contains(f.texte('statut'));
 
   static String _libelleType(String code) =>
       _typesOuvertsAEtudiant[code] ??
@@ -216,7 +254,16 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
   // l'audit du 08/10/2026 : sans elle, la réorientation gardait l'ancienne
   // promotion (filière B dans une promotion de A) et la demande est refusée
   // à la validation.
-  Map<String, String> _promotions = const {};
+  List<Fiche> _promotions = const [];
+  List<Fiche> _vacations = const [];
+  String? _vacationSouhaitee;
+  String? _erreurPromotions;
+
+  /// Brouillon déjà créé quand un envoi échoue ensuite : une nouvelle
+  /// tentative le reprend au lieu d'en créer un second.
+  String? _brouillonId;
+  bool _pieceEnvoyee = false;
+  FichierChoisi? _piece;
   String? _promotionSouhaitee;
   bool _chargementPromotions = false;
   bool _chargement = true;
@@ -268,6 +315,7 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
         fiches = (await commun.filieres(universiteId))
             .where((f) => f.id != actuelle)
             .toList();
+        _vacations = await commun.vacationsActives(universiteId);
       } else {
         final mienne = (await service.mesVacations(etudiantId))
             .where((v) => v.texte('inscriptionId') == inscriptionId)
@@ -289,7 +337,7 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
         _nomActuel = nomActuel;
         _cibles = {
           for (final f in fiches)
-            f.id: f.texte('nom', alias: const ['libelle', 'intitule'], defaut: '—'),
+            f.id: f.texte('nom', alias: const ['libelle', 'intitule'], defaut: '–'),
         };
         _chargement = false;
       });
@@ -341,11 +389,11 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Votre demande passe par le département, le doyen puis '
-                      'le secrétariat général académique. Vous pourrez en '
+                      'Votre établissement examine la demande et vous répond '
+                      'ici. Vous pourrez en '
                       'suivre l\'avancement dans « Suivi de mes demandes ».',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         color: AppTheme.textSecondaryOf(context),
                       ),
                     ),
@@ -391,20 +439,58 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
                         ? 'Choisissez d\'abord la filière souhaitée.'
                         : _chargementPromotions
                             ? 'Chargement des promotions…'
+                            : _erreurPromotions != null
+                            ? 'Promotions non chargées : $_erreurPromotions'
                             : (_promotions.isEmpty
                                 ? 'Aucune promotion ouverte dans cette filière.'
                                 : null),
                   ),
-                  items: _promotions.entries
-                      .map((e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value, overflow: TextOverflow.ellipsis),
-                          ))
-                      .toList(),
+                  items: [
+                    for (final p in _promotions)
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text(
+                          p.texte('libelle',
+                              alias: const ['nom', 'niveau'], defaut: '–'),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
                   validator: (v) => (v == null || v.isEmpty)
                       ? 'La promotion d\'accueil est obligatoire'
                       : null,
-                  onChanged: (v) => setState(() => _promotionSouhaitee = v),
+                  onChanged: (v) => setState(() {
+                    _promotionSouhaitee = v;
+                    _vacationSouhaitee = null;
+                  }),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('vacation-$_promotionSouhaitee'),
+                  initialValue: _vacationSouhaitee,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'Vacation d\'accueil *',
+                    helperText: _promotionSouhaitee == null
+                        ? 'Choisissez d\'abord la promotion d\'accueil.'
+                        : _vacationsDAccueil.isEmpty
+                            ? 'Aucune vacation ouverte pour cette promotion.'
+                            : null,
+                  ),
+                  items: [
+                    for (final v in _vacationsDAccueil)
+                      DropdownMenuItem(
+                        value: v.id,
+                        child: Text(
+                          v.texte('nom', defaut: '–'),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  validator: (v) => (v == null || v.isEmpty)
+                      ? 'La vacation d\'accueil est obligatoire'
+                      : null,
+                  onChanged: (v) => setState(() => _vacationSouhaitee = v),
                 ),
               ],
               const SizedBox(height: 14),
@@ -420,6 +506,14 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
                 ),
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? 'Le motif est obligatoire.' : null,
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton(
+                onPressed: _envoiEnCours ? null : _choisirPiece,
+                child: Text(
+                  _piece?.nom ?? 'Joindre une pièce, facultatif',
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               const SizedBox(height: 24),
               ElevatedButton.icon(
@@ -443,10 +537,33 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
     );
   }
 
+  List<Fiche> get _vacationsDAccueil {
+    final promotion =
+        _promotions.where((p) => p.id == _promotionSouhaitee).firstOrNull;
+    if (promotion == null) return const [];
+    return _vacations.where((v) {
+      final promotions = v.listeTextes('promotionIds');
+      return v.texte('anneeAcademiqueId') ==
+              promotion.texte('anneeAcademiqueId') &&
+          (promotions.isEmpty || promotions.contains(promotion.id));
+    }).toList();
+  }
+
+  Future<void> _choisirPiece() async {
+    final fichier = await Fichiers.choisir();
+    if (fichier == null || !mounted) return;
+    setState(() {
+      _piece = fichier;
+      _pieceEnvoyee = false;
+    });
+  }
+
   Future<void> _chargerPromotions(String? filiereId) async {
     setState(() {
-      _promotions = const {};
+      _promotions = const [];
       _promotionSouhaitee = null;
+      _vacationSouhaitee = null;
+      _erreurPromotions = null;
       _chargementPromotions = filiereId != null;
     });
     if (filiereId == null) return;
@@ -455,15 +572,15 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
           await context.read<CommunService>().promotionsDeFiliere(filiereId);
       if (!mounted || _cibleSouhaitee != filiereId) return;
       setState(() {
-        _promotions = {
-          for (final p in fiches)
-            p.id: p.texte('libelle', alias: const ['nom', 'niveau'], defaut: '—'),
-        };
+        _promotions = fiches;
         _chargementPromotions = false;
       });
-    } catch (_) {
+    } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _chargementPromotions = false);
+      setState(() {
+        _chargementPromotions = false;
+        _erreurPromotions = e.message;
+      });
     }
   }
 
@@ -495,6 +612,7 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
           'filiereActuelleId': _cibleActuelle,
           'filiereSouhaiteeId': _cibleSouhaitee,
           'promotionSouhaiteeId': _promotionSouhaitee,
+          'vacationSouhaiteeId': _vacationSouhaitee,
         } else ...{
           'vacationActuelleId': _cibleActuelle,
           'vacationSouhaiteeId': _cibleSouhaitee,
@@ -504,9 +622,13 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
       // Deux temps, comme le web : la création rend un BROUILLON, qui ne part
       // en visa qu'une fois soumis. Sans le second appel, la demande reste
       // invisible pour l'administration.
-      final creee = await service.creerDemande(corps);
-      final id = creee.id;
-      if (id.isNotEmpty) await service.soumettreDemande(id);
+      if (_piece != null) verifierTaille(_piece!);
+      final id = _brouillonId ??= (await service.creerDemande(corps)).id;
+      if (_piece != null && !_pieceEnvoyee) {
+        await service.joindreADemande(id, _piece!);
+        _pieceEnvoyee = true;
+      }
+      await service.soumettreDemande(id);
 
       if (!mounted) return;
       setState(() {
@@ -515,13 +637,20 @@ class _NouvelleDemandeScreenState extends State<NouvelleDemandeScreen> {
         _motif.clear();
         _cibleSouhaitee = null;
         _promotionSouhaitee = null;
-        _promotions = const {};
+        _vacationSouhaitee = null;
+        _promotions = const [];
+        _brouillonId = null;
+        _piece = null;
       });
       _cleFormulaire.currentState?.reset();
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _message = e.toString();
+        final motif = e is ApiException ? e.message : e.toString();
+        _message = _brouillonId == null
+            ? motif
+            : '$motif La demande est gardée en brouillon dans « Suivi de mes '
+                'demandes ».';
         _messageSucces = false;
       });
     } finally {
@@ -598,43 +727,24 @@ class TransfertScreen extends StatelessWidget {
       actions: [
         ActionFiche(
           libelle: 'Soumettre',
-          icone: Icons.send_rounded,
-          couleur: AppTheme.statutVert,
           visiblePour: _estBrouillon,
           executer: (ctx, f) => service.soumettreTransfert(f.id),
         ),
         ActionFiche(
           libelle: 'Supprimer',
-          icone: Icons.delete_rounded,
-          couleur: AppTheme.error,
+          destructif: true,
           // Une demande soumise ne se retire plus : le serveur la refuse
           // (« Seule une demande en brouillon peut être supprimée ») et
           // n'expliquerait rien de plus qu'un « Requête invalide ».
           visiblePour: _estBrouillon,
           executer: (ctx, f) async {
-            final confirme = await showDialog<bool>(
-              context: ctx,
-              builder: (d) => AlertDialog(
-                title: const Text('Supprimer le brouillon'),
-                content: const Text(
-                  'Cette demande de transfert sera définitivement retirée.',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(d, false),
-                    child: const Text('Annuler'),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(d, true),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppTheme.error,
-                    ),
-                    child: const Text('Supprimer'),
-                  ),
-                ],
-              ),
+            final confirme = await confirmer(
+              ctx,
+              titre: 'Supprimer le brouillon',
+              texte: 'Cette demande de transfert sera définitivement retirée.',
+              action: 'Supprimer',
             );
-            if (confirme == true) await service.supprimerTransfert(f.id);
+            if (confirme) await service.supprimerTransfert(f.id);
           },
         ),
       ],
@@ -672,6 +782,15 @@ class AttestationsScreen extends StatelessWidget {
       sousTitre: 'Demander et récupérer mes attestations',
       libelleCreation: 'Demander une attestation',
       messageVide: 'Aucune attestation demandée.',
+      entete: (contexte) => CartePortail(
+        child: LigneListe(
+          titre: 'Documents délivrés',
+          detail: 'Générés et signés par l\'établissement',
+          droite: 'Ouvrir',
+          onTap: () => PortailScope.maybeOf(contexte)
+              ?.ouvrir('/etudiant/documents-officiels'),
+        ),
+      ),
       charger: () => service.attestations(inscriptionId),
       description: DescriptionFiche(
         icone: Icons.note_alt_rounded,
@@ -695,8 +814,6 @@ class AttestationsScreen extends StatelessWidget {
       actions: [
         ActionFiche(
           libelle: 'Télécharger',
-          icone: Icons.download_rounded,
-          couleur: AppTheme.statutVert,
           // Le PDF n'existe qu'une fois l'attestation émise : proposer le
           // téléchargement d'une demande en attente ne rend qu'un 404.
           visiblePour: (f) => f.texteOuNul('dateEmission') != null ||
@@ -721,7 +838,6 @@ class AttestationsScreen extends StatelessWidget {
             'INSCRIPTION': 'Attestation d\'inscription',
             'FREQUENTATION': 'Attestation de fréquentation',
             'REUSSITE': 'Attestation de réussite',
-            'DIPLOME': 'Attestation de diplôme',
             'AUTRE': 'Autre',
           },
         ),
@@ -743,8 +859,8 @@ class AttestationsScreen extends StatelessWidget {
   static String _libelleType(String code) => switch (code) {
         'INSCRIPTION' => 'Attestation d\'inscription',
         'FREQUENTATION' => 'Attestation de fréquentation',
-        'REUSSITE' => 'Attestation de réussite',
-        'DIPLOME' => 'Attestation de diplôme',
+        // Les anciennes demandes portent encore le code DIPLOME.
+        'REUSSITE' || 'DIPLOME' => 'Attestation de réussite',
         '' => 'Attestation',
         _ => code.replaceAll('_', ' '),
       };

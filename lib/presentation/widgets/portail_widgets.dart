@@ -26,7 +26,8 @@ class PagePortail extends StatelessWidget {
   final List<Widget> actions;
   final Widget corps;
   final Future<void> Function()? onRafraichir;
-  final Widget? floatingActionButton;
+  /// Action principale de l'écran : pleine largeur, sous le pouce.
+  final Widget? boutonPrincipal;
   final Widget? bottomNavigationBar;
 
   /// Onglets propres à l'écran (`TabBar`). Malgré son nom, hérité de l'époque
@@ -41,7 +42,7 @@ class PagePortail extends StatelessWidget {
     this.sousTitre,
     this.actions = const [],
     this.onRafraichir,
-    this.floatingActionButton,
+    this.boutonPrincipal,
     this.bottomNavigationBar,
     this.bottomAppBar,
   });
@@ -56,30 +57,24 @@ class PagePortail extends StatelessWidget {
       contenu = RefreshIndicator(onRefresh: onRafraichir!, child: contenu);
     }
 
-    // Bandes empilées entre la barre de titre et le contenu, de la plus
-    // générale à la plus locale : raccourcis du portail, volets du module,
-    // puis onglets propres à l'écran.
-    //
-    // Les onglets de l'écran ne vont **pas** dans `AppBar.bottom` : ils s'y
-    // affichaient au-dessus des raccourcis, si bien qu'en ouvrant « Mon
-    // horaire » on lisait « Semaine · Examens · Événements » avant même le nom
-    // de la page à laquelle ces volets appartiennent. Descendus ici, ils
-    // suivent la page qu'ils découpent — et retrouvent au passage les couleurs
-    // que `tabBarTheme` prévoit pour une surface de page, là où sur le bleu
-    // nuit de la barre de titre le libellé actif était presque invisible.
     final bandes = <Widget>[
-      ?portail?.topbar,
-      // Le bandeau de délégation vient AVANT les volets du module : il ne
-      // qualifie pas la page, il qualifie la session. « Vous agissez pour X »
-      // doit se lire au-dessus de tout ce qui suit, sur chaque écran.
+      // « Vous agissez pour X » qualifie la session : au-dessus de tout.
       ?portail?.bandeauDelegation,
-      ?portail?.ongletsModule,
       if (bottomAppBar != null) _BandeOnglets(onglets: bottomAppBar!),
     ];
 
+    // Au téléphone, le menu s'ouvre par « Plus » : la barre de titre ne garde
+    // que le retour. Sans barre basse (tablette), elle garde le menu.
+    final menuEnBas =
+        portail?.barreBasse != null && Responsive.estTelephone(context);
+    final reculer = menuEnBas ? portail?.reculer : null;
+
     AppBar barreTitre() => AppBar(
+          automaticallyImplyLeading: !menuEnBas,
+          leading: reculer == null ? null : BackButton(onPressed: reculer),
           title: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(titre, overflow: TextOverflow.ellipsis),
               if (sousTitre != null)
@@ -87,7 +82,7 @@ class PagePortail extends StatelessWidget {
                   sousTitre!,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 14,
                     fontWeight: FontWeight.w400,
                     color: Colors.white70,
                   ),
@@ -97,24 +92,30 @@ class PagePortail extends StatelessWidget {
           actions: [...actions, ...?portail?.actionsGlobales],
         );
 
-    // La barre de raccourcis (Mon horaire, Mes cours, Messagerie) se pose
-    // **sous** la barre de titre, en tête du corps — et non au-dessus d'elle.
-    //
-    // Elle a d'abord été posée en barre la plus haute, ce qui coûtait cher :
-    // le titre perdait sa tranche `appBar` du Scaffold pour descendre dans une
-    // `Column`, où un `AppBar` reçoit une hauteur infinie ; son `Flexible`
-    // interne (posé dès qu'il y a des onglets) faisait alors sauter la mise en
-    // page des sept écrans à onglets. Le titre repris dans sa tranche, ce
-    // risque disparaît avec lui.
     return GenucScaffold(
       appBar: barreTitre(),
       drawer: portail?.tiroir,
-      floatingActionButton: floatingActionButton,
       bottomNavigationBar: bottomNavigationBar ?? portail?.barreBasse,
       body: SafeArea(
-        child: bandes.isEmpty
-            ? contenu
-            : Column(children: [...bandes, Expanded(child: contenu)]),
+        child: Column(
+          children: [
+            ...bandes,
+            Expanded(child: contenu),
+            if (boutonPrincipal != null)
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  border: Border(
+                    top: BorderSide(color: AppTheme.borderOf(context)),
+                  ),
+                ),
+                child: boutonPrincipal,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -146,108 +147,16 @@ class _BandeOnglets extends StatelessWidget {
   }
 }
 
-/// Icône posée sur sa plaque : la présentation d'icône de l'application.
-///
-/// Une icône nue, seule sur un fond translucide, paraît molle et flotte sans
-/// alignement d'une carte à l'autre. Elle est donc toujours posée sur un carré
-/// à coins très arrondis — le « squircle » des icônes de Facebook ou d'iOS —,
-/// teinté de sa propre couleur : dégradé léger du haut vers le bas, filet de
-/// bordure, et un glyphe dimensionné à 52 % du côté pour garder la même masse
-/// optique quelle que soit la taille demandée.
-///
-/// Toutes les icônes de l'application appartiennent par ailleurs à la famille
-/// **Material Symbols Rounded** (`Icons.*_rounded`) : pleine et arrondie, elle
-/// est la plus proche du jeu d'icônes des grandes applications grand public,
-/// là où les variantes `_outlined` donnaient un trait fin et terne.
+/// Icône de repère, sans plaque ni couleur propre.
 class IconePlaque extends StatelessWidget {
   final IconData icone;
-  final Color couleur;
-
-  /// Côté de la plaque. Le glyphe et le rayon en découlent.
   final double taille;
 
-  /// Plaque pleine (fond opaque, glyphe blanc) : réservée aux points forts —
-  /// un en-tête, une action mise en avant.
-  final bool pleine;
-
-  const IconePlaque({
-    super.key,
-    required this.icone,
-    required this.couleur,
-    this.taille = 42,
-    this.pleine = false,
-  });
+  const IconePlaque({super.key, required this.icone, this.taille = 42});
 
   @override
-  Widget build(BuildContext context) {
-    // ─── Le dégradé d'abord, le glyphe ensuite ───
-    //
-    // L'ordre compte, et c'est tout le correctif. Le dégradé était peint avec
-    // la couleur DÉJÀ éclaircie du glyphe : éclaircir le glyphe éclaircissait
-    // donc son fond d'autant, et le contraste ne bougeait pas — les plaques
-    // du tableau de bord restaient à 2,3:1 quoi qu'on fasse. Le voile part
-    // désormais de la couleur d'origine, qui ne dépend de rien, et le glyphe
-    // se résout contre lui.
-    //
-    // Contre LES DEUX extrémités du dégradé, et pas seulement la première :
-    // le glyphe les traverse toutes les deux.
-    final sombre = AppTheme.estSombre(context);
-    final carte = AppTheme.surfaceCarte(context);
-    final rayon = taille * 0.32;
-
-    final voiles = pleine
-        ? [couleur, Color.lerp(couleur, Colors.black, 0.22)!]
-        : [
-            couleur.withValues(alpha: sombre ? 0.26 : 0.16),
-            couleur.withValues(alpha: sombre ? 0.14 : 0.08),
-          ];
-    final fondsOpaques =
-        voiles.map((v) => AppTheme.composer(v, carte)).toList(growable: false);
-
-    // Une plaque PLEINE porte un glyphe blanc, dont la lisibilité tient à
-    // l'aplat lui-même : c'est donc le FOND qu'on ajuste, pas le glyphe.
-    final couleurPleine = pleine
-        ? AppTheme.lisibleSur(couleur, Colors.white,
-            cible: AppTheme.ratioGraphique)
-        : couleur;
-    final accent = pleine
-        ? Colors.white
-        : AppTheme.lisibleSurToutes(couleur, fondsOpaques,
-            cible: AppTheme.ratioGraphique);
-    final degrade = pleine
-        ? [couleurPleine, Color.lerp(couleurPleine, Colors.black, 0.22)!]
-        : voiles;
-
-    return Container(
-      width: taille,
-      height: taille,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: degrade,
-        ),
-        borderRadius: BorderRadius.circular(rayon),
-        border: pleine
-            ? null
-            : Border.all(color: accent.withValues(alpha: 0.22), width: 1),
-        boxShadow: pleine
-            ? [
-                BoxShadow(
-                  color: couleurPleine.withValues(alpha: 0.35),
-                  blurRadius: taille * 0.30,
-                  offset: Offset(0, taille * 0.09),
-                ),
-              ]
-            : null,
-      ),
-      child: Icon(
-        icone,
-        size: taille * 0.52,
-        color: accent,
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      Icon(icone, size: taille * 0.6, color: AppTheme.iconAccent(context));
 }
 
 /// Corps de page qui bascule entre chargement / erreur / vide / contenu.
@@ -294,84 +203,47 @@ class EtatRequete extends StatelessWidget {
   }
 }
 
-/// Tuile de statistique (KPI) : icône colorée, valeur, libellé, détail.
-///
-/// Reprend la `stat-card` des tableaux de bord web.
+/// Un chiffre et son libellé.
 class TuileKpi extends StatelessWidget {
-  final IconData icone;
   final String valeur;
   final String libelle;
   final String? detail;
-  final Color couleur;
   final VoidCallback? onTap;
 
   const TuileKpi({
     super.key,
-    required this.icone,
     required this.valeur,
     required this.libelle,
-    required this.couleur,
     this.detail,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppTheme.accentLisible(context, couleur);
-
+    final discret =
+        TextStyle(fontSize: 14, color: AppTheme.textSecondaryOf(context));
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: AppTheme.glass(context),
-          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppTheme.borderOf(context)),
+          borderRadius: BorderRadius.circular(4),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            IconePlaque(icone: icone, couleur: couleur, taille: 42),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    valeur,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      color: accent,
-                      height: 1.1,
-                    ),
-                  ),
-                  Text(
-                    libelle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textMutedOf(context),
-                    ),
-                  ),
-                  if (detail != null)
-                    Text(
-                      detail!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.textMutedOf(context),
-                      ),
-                    ),
-                ],
+            Text(libelle, style: discret),
+            Text(
+              valeur,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimaryOf(context),
               ),
             ),
+            if (detail != null) Text(detail!, style: discret),
           ],
         ),
       ),
@@ -387,45 +259,75 @@ class RangeeKpi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GrilleAdaptative(
-      largeurMinTuile: 170,
-      ratio: 2.1,
-      maxColonnes: 4,
-      enfants: tuiles,
+    // Deux par ligne au téléphone ; la hauteur suit le texte, un agrandissement
+    // système ne coupe rien.
+    return LayoutBuilder(
+      builder: (context, contraintes) {
+        final parLigne = contraintes.maxWidth < 600 ? 2 : 4;
+        return Column(
+          children: [
+            for (var i = 0; i < tuiles.length; i += parLigne)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var j = i; j < i + parLigne; j++) ...[
+                        if (j > i) const SizedBox(width: 8),
+                        Expanded(
+                          child: j < tuiles.length
+                              ? tuiles[j]
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
-/// Titre de section avec action optionnelle à droite (« Voir tout »).
+/// Titre de bloc, sur son rectangle.
 class EnteteSection extends StatelessWidget {
   final String titre;
-  final IconData? icone;
   final Widget? action;
 
-  const EnteteSection({
-    super.key,
-    required this.titre,
-    this.icone,
-    this.action,
-  });
+  const EnteteSection({super.key, required this.titre, this.action});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          if (icone != null) ...[
-            Icon(icone, size: 18, color: AppTheme.iconAccent(context)),
-            const SizedBox(width: 8),
-          ],
           Expanded(
-            child: Text(
-              titre,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppTheme.estSombre(context)
+                      ? Colors.white
+                      : AppTheme.rectangleTitre,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    titre,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.texteRectangle,
+                    ),
                   ),
+                ),
+              ),
             ),
           ),
           ?action,
@@ -434,6 +336,144 @@ class EnteteSection extends StatelessWidget {
     );
   }
 }
+
+/// Une ligne d'information : l'heure à gauche, le montant, l'état ou l'action à
+/// droite.
+class LigneListe extends StatelessWidget {
+  final String? heure;
+  final String titre;
+  final String? detail;
+  final String? droite;
+  final Color? couleurDroite;
+  final Widget? action;
+  final VoidCallback? onTap;
+
+  const LigneListe({
+    super.key,
+    required this.titre,
+    this.heure,
+    this.detail,
+    this.droite,
+    this.couleurDroite,
+    this.action,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final texte = AppTheme.textPrimaryOf(context);
+    final fort = TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      color: texte,
+    );
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (heure != null && heure!.isNotEmpty)
+              SizedBox(
+                width: 64,
+                child: Text(sansSecondes(heure!), style: fort),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(titre, style: fort),
+                  if (detail != null && detail!.isNotEmpty)
+                    Text(
+                      detail!,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppTheme.textSecondaryOf(context),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (droite != null && droite!.isNotEmpty) ...[
+              const SizedBox(width: 12),
+              Text(
+                droite!,
+                textAlign: TextAlign.end,
+                style: fort.copyWith(
+                  color: couleurDroite == null
+                      ? texte
+                      : AppTheme.accentLisible(context, couleurDroite!),
+                ),
+              ),
+            ],
+            ?action,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Avertissement ambre : une échéance, une suspension, un manque à savoir.
+class Avertissement extends StatelessWidget {
+  final String texte;
+
+  const Avertissement({super.key, required this.texte});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.composer(
+            AppTheme.ambreFondOf(context), AppTheme.surfaceCarte(context)),
+        border: const Border(
+          left: BorderSide(color: AppTheme.warning, width: 5),
+        ),
+      ),
+      child: Text(
+        texte,
+        style: TextStyle(fontSize: 15, color: AppTheme.ambreTexteOf(context)),
+      ),
+    );
+  }
+}
+
+/// Demande une confirmation ; le bouton nomme le geste.
+Future<bool> confirmer(
+  BuildContext context, {
+  required String titre,
+  required String texte,
+  required String action,
+  String retour = 'Annuler',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titre),
+        content: Text(texte),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(retour),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.errorOf(ctx),
+            ),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 /// Carte de contenu : la surface translucide sur laquelle repose chaque bloc.
 class CartePortail extends StatelessWidget {
@@ -457,7 +497,7 @@ class CartePortail extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: AppTheme.glass(context),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: bordure ?? AppTheme.borderOf(context)),
       ),
       child: child,
@@ -466,7 +506,7 @@ class CartePortail extends StatelessWidget {
     if (onTap == null) return contenu;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(4),
       child: contenu,
     );
   }
@@ -534,7 +574,7 @@ class BandeauDelegation extends StatelessWidget {
                 child: Text(
                   texte.toString(),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     height: 1.35,
                     fontWeight: FontWeight.w600,
                     color: accent,
@@ -549,54 +589,22 @@ class BandeauDelegation extends StatelessWidget {
   }
 }
 
+/// État d'un élément : du texte coloré, sans pastille.
 class Pastille extends StatelessWidget {
   final String texte;
   final Color couleur;
-  final IconData? icone;
 
-  const Pastille({
-    super.key,
-    required this.texte,
-    required this.couleur,
-    this.icone,
-  });
+  const Pastille({super.key, required this.texte, required this.couleur});
 
   @override
-  Widget build(BuildContext context) {
-    // Le fond ET le texte sont calculés ENSEMBLE, parce qu'ils se déterminent
-    // l'un l'autre : le voile coloré éclaircit la carte, et c'est ce fond-là
-    // — plus clair que la carte nue — que le libellé doit franchir. Les
-    // calculer séparément, comme avant, laissait une centaine de pastilles du
-    // portail professeur à 3,2:1 : lisibles à l'œil neuf, épuisantes à lire.
-    final (fond, accent) = AppTheme.pastilleDe(context, couleur);
-    // Le glyphe de 11 px accolé au libellé se lit comme lui, pas comme une
-    // icône : même seuil.
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: fond,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icone != null) ...[
-            Icon(icone, size: 11, color: accent),
-            const SizedBox(width: 5),
-          ],
-          Text(
-            texte,
-            style: TextStyle(
-              color: accent,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Text(
+        texte,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.accentLisible(context, couleur),
+        ),
+      );
 }
 
 /// Champ de recherche + filtres déroulants, empilés sur téléphone.
@@ -619,6 +627,7 @@ class BarreFiltres extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (onRecherche != null)
             TextField(
@@ -632,11 +641,13 @@ class BarreFiltres extends StatelessWidget {
               ),
             ),
           if (filtres.isNotEmpty) ...[
-            if (onRecherche != null) const SizedBox(height: 10),
+            if (onRecherche != null) const SizedBox(height: 2),
             // Défile horizontalement : trois filtres côte à côte débordaient
             // sur un écran de 360 px.
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              // Le libellé du champ dépasse son cadre par le haut.
+              padding: const EdgeInsets.only(top: 8),
               child: Row(
                 children: [
                   for (var i = 0; i < filtres.length; i++) ...[
@@ -711,7 +722,7 @@ class TableauDefilant extends StatelessWidget {
     return CartePortail(
       padding: EdgeInsets.zero,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(4),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: ConstrainedBox(
@@ -721,12 +732,12 @@ class TableauDefilant extends StatelessWidget {
                 AppTheme.surfaceAlt(context),
               ),
               headingTextStyle: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.textSecondaryOf(context),
               ),
               dataTextStyle: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 color: AppTheme.textPrimaryOf(context),
               ),
               columnSpacing: 22,
@@ -760,7 +771,7 @@ class BandeauMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final (fond, couleur) = AppTheme.pastilleDe(
       context,
-      succes ? AppTheme.success : AppTheme.errorOf(context),
+      succes ? AppTheme.accent : AppTheme.errorOf(context),
     );
 
     return Container(
@@ -768,7 +779,7 @@ class BandeauMessage extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: fond,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: couleur.withValues(alpha: 0.4)),
       ),
       child: Row(
@@ -784,7 +795,7 @@ class BandeauMessage extends StatelessWidget {
               message,
               style: TextStyle(
                 color: couleur,
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -836,7 +847,7 @@ class BarreProgression extends StatelessWidget {
                   child: Text(
                     libelle!,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       color: AppTheme.textSecondaryOf(context),
                     ),
                   ),
@@ -844,7 +855,7 @@ class BarreProgression extends StatelessWidget {
                 Text(
                   '$pct %',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: accent,
                   ),
@@ -853,7 +864,7 @@ class BarreProgression extends StatelessWidget {
             ),
           ),
         ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
             value: valeur.clamp(0.0, 1.0),
             minHeight: 8,
@@ -896,7 +907,7 @@ class LigneDetail extends StatelessWidget {
             child: Text(
               libelle,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: AppTheme.textMutedOf(context),
               ),
             ),
@@ -904,81 +915,16 @@ class LigneDetail extends StatelessWidget {
           Expanded(
             flex: 3,
             child: Text(
-              valeur.isEmpty ? '—' : valeur,
+              valeur.isEmpty ? '–' : valeur,
               textAlign: TextAlign.end,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textPrimaryOf(context),
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Action rapide : la tuile cliquable des tableaux de bord web
-/// (`QuickActionsGrid`).
-class ActionRapide extends StatelessWidget {
-  final IconData icone;
-  final String libelle;
-  final String? description;
-  final Color couleur;
-  final VoidCallback onTap;
-
-  const ActionRapide({
-    super.key,
-    required this.icone,
-    required this.libelle,
-    required this.couleur,
-    required this.onTap,
-    this.description,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppTheme.glass(context),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.borderOf(context)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconePlaque(icone: icone, couleur: couleur, taille: 40),
-            const SizedBox(height: 10),
-            Text(
-              libelle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimaryOf(context),
-              ),
-            ),
-            if (description != null) ...[
-              const SizedBox(height: 3),
-              Text(
-                description!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppTheme.textMutedOf(context),
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

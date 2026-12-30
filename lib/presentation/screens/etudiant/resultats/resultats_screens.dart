@@ -7,12 +7,12 @@ import '../../../../core/utils/fichiers.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../data/services/appel_api.dart';
-import '../../../../data/services/commun_service.dart';
 import '../../../../data/services/etudiant_academique_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
 import '../../commun/ecran_ressource.dart';
+import '../travaux/travaux_tfc_stages_screens.dart' show verifierTaille;
 
 /// Module « Résultats » du portail étudiant : bulletins, parcours et recours.
 ///
@@ -217,7 +217,7 @@ class _CarteBulletin extends StatelessWidget {
                   ),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                 ),
               ),
@@ -263,6 +263,8 @@ class ParcoursScreen extends StatefulWidget {
 class _ParcoursScreenState extends State<ParcoursScreen> {
   Fiche? _donnees;
   List<Fiche> _dettes = const [];
+  List<Fiche> _semestres = const [];
+  String? _semestresRetenus;
   bool _chargement = true;
   String? _erreur;
 
@@ -293,12 +295,22 @@ class _ParcoursScreenState extends State<ParcoursScreen> {
       final dettes = service
           .dettesUe(inscriptionId)
           .catchError((_) => const <Fiche>[]);
+      String? semestresRetenus;
+      final semestres = service
+          .resultatsSemestriels(inscriptionId)
+          .catchError((Object e) {
+        semestresRetenus = e is ApiException ? e.message : 'Non chargés.';
+        return const <Fiche>[];
+      });
       final donnees = await service.parcours(inscriptionId);
       final listeDettes = await dettes;
+      final listeSemestres = await semestres;
       if (!mounted) return;
       setState(() {
         _donnees = donnees;
         _dettes = listeDettes;
+        _semestres = listeSemestres;
+        _semestresRetenus = semestresRetenus;
         _chargement = false;
       });
     } on ApiException catch (e) {
@@ -323,7 +335,7 @@ class _ParcoursScreenState extends State<ParcoursScreen> {
       corps: EtatRequete(
         chargement: _chargement,
         erreur: _erreur,
-        vide: annees.isEmpty && stats.donnees.isEmpty,
+        vide: annees.isEmpty && stats.donnees.isEmpty && _semestres.isEmpty,
         onReessayer: _charger,
         messageVide: 'Votre parcours n\'a pas encore de donnée délibérée.',
         iconeVide: Icons.route_rounded,
@@ -334,31 +346,23 @@ class _ParcoursScreenState extends State<ParcoursScreen> {
             RangeeKpi(
               tuiles: [
                 TuileKpi(
-                  icone: Icons.timeline_rounded,
                   valeur: '${stats.entier('nbAnnees')}',
                   libelle: 'Années suivies',
                   detail: _periode(stats),
-                  couleur: AppTheme.statutBleu,
                 ),
                 TuileKpi(
-                  icone: Icons.star_rounded,
                   valeur: stats.decimalOuNul('moyenneGenerale') == null
-                      ? '—'
+                      ? '–'
                       : stats.decimal('moyenneGenerale').toStringAsFixed(2),
                   libelle: 'Moyenne générale',
-                  couleur: AppTheme.statutVert,
                 ),
                 TuileKpi(
-                  icone: Icons.workspace_premium_rounded,
                   valeur: '${stats.entier('totalCredits')}',
                   libelle: 'Crédits validés',
-                  couleur: AppTheme.statutViolet,
                 ),
                 TuileKpi(
-                  icone: Icons.military_tech_rounded,
                   valeur: libelleMention(stats.texteOuNul('meilleureMention')),
                   libelle: 'Meilleure mention',
-                  couleur: AppTheme.statutOrange,
                 ),
               ],
             ),
@@ -384,10 +388,41 @@ class _ParcoursScreenState extends State<ParcoursScreen> {
               ),
               const SizedBox(height: 20),
             ],
-            const EnteteSection(
-              titre: 'Historique',
-              icone: Icons.history_rounded,
-            ),
+            if (annees.any((a) => a.texte('decision') == 'ADMIS_RATTRAPAGE'))
+              SecondeSessionCarte(
+                inscriptionId:
+                    context.read<AuthProvider>().user?.inscriptionId ?? '',
+                annee: annees
+                    .firstWhere(
+                        (a) => a.texte('decision') == 'ADMIS_RATTRAPAGE')
+                    .texte('anneeAcademique'),
+              ),
+            if (_semestres.isNotEmpty || _semestresRetenus != null) ...[
+              CartePortail(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+              const EnteteSection(titre: 'Résultats par semestre'),
+              if (_semestresRetenus != null)
+                Avertissement(texte: _semestresRetenus!),
+              for (final s in _semestres)
+                LigneListe(
+                  titre: 'Semestre ${s.texte('semestre').replaceAll('S', '')}, '
+                      '${s.texte('anneeAcademique')}',
+                  detail: [
+                    '${s.entier('creditsValides')} crédits validés sur '
+                        '${s.entier('creditsTotaux')}',
+                    if (s.entier('notesManquantes') > 0)
+                      '${s.entier('notesManquantes')} cote(s) manquante(s)',
+                  ].join(', '),
+                  droite: s.decimalOuNul('moyenne') == null
+                      ? '–'
+                      : '${s.decimal('moyenne').toStringAsFixed(2)} / 20',
+                ),
+                ],
+              )),
+              const SizedBox(height: 20),
+            ],
+            if (annees.isNotEmpty) const EnteteSection(titre: 'Historique'),
             for (final annee in annees) ...[
               _CarteAnnee(annee: annee),
               const SizedBox(height: 12),
@@ -396,14 +431,13 @@ class _ParcoursScreenState extends State<ParcoursScreen> {
               const SizedBox(height: 8),
               const EnteteSection(
                 titre: 'UE en dette',
-                icone: Icons.push_pin_rounded,
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   "Unités d'enseignement non validées lors d'un passage avec "
-                  "dette. Une UE due doit être validée avant l'obtention du "
-                  'diplôme.',
+                  "dette. Une UE due doit être validée avant l'attestation de "
+                  'réussite.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
@@ -422,7 +456,7 @@ class _ParcoursScreenState extends State<ParcoursScreen> {
     final debut = stats.texte('anneeDebut');
     final fin = stats.texte('anneeFin');
     if (debut.isEmpty && fin.isEmpty) return null;
-    return [debut, fin].where((a) => a.isNotEmpty).join(' → ');
+    return [debut, fin].where((a) => a.isNotEmpty).join(' au ');
   }
 }
 
@@ -452,7 +486,7 @@ class _CarteDetteUe extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  [code, cours].where((t) => t.isNotEmpty).join(' — '),
+                  [code, cours].where((t) => t.isNotEmpty).join(' : '),
                   style: Theme.of(context)
                       .textTheme
                       .bodyMedium
@@ -465,7 +499,7 @@ class _CarteDetteUe extends StatelessWidget {
                     soldee
                         ? 'validée en ${dette.texte('anneeSolde')}'
                         : 'à valider',
-                  ].join(' · '),
+                  ].join(', '),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -504,7 +538,7 @@ class _CarteAnnee extends StatelessWidget {
                       annee.texte('anneeAcademique', defaut: 'Année'),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                     ),
                     if (annee.texte('promotion').isNotEmpty ||
@@ -512,9 +546,9 @@ class _CarteAnnee extends StatelessWidget {
                       Text(
                         [annee.texte('promotion'), annee.texte('filiere')]
                             .where((v) => v.isNotEmpty)
-                            .join(' · '),
+                            .join(', '),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 14,
                           color: AppTheme.textSecondaryOf(context),
                         ),
                       ),
@@ -523,8 +557,8 @@ class _CarteAnnee extends StatelessWidget {
               ),
               if (decision.isNotEmpty)
                 Pastille(
-                  texte: decision.replaceAll('_', ' '),
-                  couleur: _couleurDecision(decision),
+                  texte: libelleDecision(decision).$1,
+                  couleur: libelleDecision(decision).$2,
                 ),
             ],
           ),
@@ -548,7 +582,7 @@ class _CarteAnnee extends StatelessWidget {
             Text(
               commentaire,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 fontStyle: FontStyle.italic,
                 color: AppTheme.textSecondaryOf(context),
               ),
@@ -559,15 +593,120 @@ class _CarteAnnee extends StatelessWidget {
     );
   }
 
-  static Color _couleurDecision(String decision) {
-    final code = decision.toUpperCase();
-    if (code.contains('ADMIS') || code.contains('REUSSI')) {
-      return AppTheme.statutVert;
+}
+
+/// Décision du jury : libellé et couleur, les mêmes que sur le portail web.
+(String, Color) libelleDecision(String code) => switch (code) {
+      'ADMIS' => ('Admis', AppTheme.statutVert),
+      'ADMIS_AVEC_DETTE' => ('Admis avec dette', AppTheme.statutVert),
+      'ADMIS_RATTRAPAGE' => ('Renvoyé au rattrapage', AppTheme.statutOrange),
+      'REDOUBLE' => ('Redoublement', AppTheme.statutRouge),
+      'EXCLU' => ('Exclusion académique', AppTheme.statutRouge),
+      'DIPLOME' => ('Cycle réussi', AppTheme.statutVert),
+      'EN_ATTENTE' => ('En attente', AppTheme.statutOrange),
+      _ => (code.replaceAll('_', ' '), AppTheme.statutNavy),
+    };
+
+/// Cours renvoyés en seconde session par la dernière délibération, avec la
+/// date de l'examen quand elle est fixée. Rien si le jury n'en renvoie aucun.
+class SecondeSessionCarte extends StatefulWidget {
+  final String inscriptionId;
+  final String annee;
+
+  const SecondeSessionCarte({
+    super.key,
+    required this.inscriptionId,
+    required this.annee,
+  });
+
+  @override
+  State<SecondeSessionCarte> createState() => _SecondeSessionCarteState();
+}
+
+class _SecondeSessionCarteState extends State<SecondeSessionCarte> {
+  List<Fiche> _cours = const [];
+  Map<String, Fiche> _examens = const {};
+  bool _horaireLu = true;
+  String? _erreur;
+
+  @override
+  void initState() {
+    super.initState();
+    _charger();
+  }
+
+  Future<void> _charger() async {
+    final service = context.read<EtudiantAcademiqueService>();
+    try {
+      final cours =
+          await service.coursARepasser(widget.inscriptionId, widget.annee);
+      if (cours.isEmpty) return;
+      var examens = const <Fiche>[];
+      var lu = true;
+      try {
+        examens = await service.examens(widget.inscriptionId);
+      } on ApiException {
+        lu = false;
+      }
+      if (!mounted) return;
+      setState(() {
+        _cours = cours;
+        _horaireLu = lu;
+        _examens = {
+          for (final e in examens)
+            if (e.texte('statut') != 'ANNULE' &&
+                (e.texte('type') == 'RATTRAPAGE' || e.entier('session') == 2))
+              e.texte('coursId'): e,
+        };
+      });
+    } on ApiException catch (e) {
+      // 404 : pas de délibération cette année ; 402 : résultats retenus, déjà
+      // dits par l'écran.
+      if (!mounted || e.statusCode == 404 || e.statusCode == 402) return;
+      setState(() => _erreur = e.message);
     }
-    if (code.contains('AJOURNE') || code.contains('ECHEC')) {
-      return AppTheme.statutRouge;
+  }
+
+  String _date(Fiche cours) {
+    final examen = _examens[cours.texte('coursId')];
+    if (examen == null) {
+      return _horaireLu ? 'Date non encore fixée' : 'Horaire non chargé';
     }
-    return AppTheme.statutOrange;
+    return [
+      formatDate(examen.texteOuNul('date')),
+      examen.texte('heure'),
+      examen.texte('salle'),
+    ].where((t) => t.isNotEmpty).join(', ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_erreur != null) {
+      return BandeauMessage(
+        message: 'Cours à repasser non chargés : $_erreur',
+        succes: false,
+        onFermer: () => setState(() => _erreur = null),
+      );
+    }
+    if (_cours.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: CartePortail(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const EnteteSection(titre: 'Cours à repasser en seconde session'),
+            for (final c in _cours)
+              LigneDetail(
+                libelle: [c.texte('code'), c.texte('cours')]
+                    .where((t) => t.isNotEmpty)
+                    .join(', '),
+                valeur: _date(c),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -575,36 +714,66 @@ class _CarteAnnee extends StatelessWidget {
 // Recours
 // ─────────────────────────────────────────────────────────────
 
-/// Contestation d'une note ou d'une décision de jury.
+/// Recours pour erreur matérielle, dans les 72 heures de la proclamation.
 ///
-/// Le formulaire web accepte une pièce jointe ; la route mobile poste du JSON
-/// et la référence du justificatif reste textuelle — le dépôt de fichier passe
-/// par « Mes documents », qui est la voie prévue par le backend.
-class RecoursScreen extends StatelessWidget {
+/// Le serveur seul décide si le délai court encore ; l'écran l'affiche et ne
+/// propose le formulaire que s'il est ouvert.
+class RecoursScreen extends StatefulWidget {
   const RecoursScreen({super.key});
+
+  @override
+  State<RecoursScreen> createState() => _RecoursScreenState();
+}
+
+class _RecoursScreenState extends State<RecoursScreen> {
+  Fiche _delai = const Fiche({});
+
+  static const _motifs = {
+    'ERREUR_TRANSCRIPTION': 'Erreur de transcription de la note',
+    'ERREUR_CALCUL': 'Erreur de calcul (addition, pondération)',
+    'NOTE_OMISE': 'Note omise (cours sans note)',
+    'COPIE_PERDUE': 'Copie perdue',
+    'NOTE_NON_TRANSMISE': 'Note non transmise par l\'enseignant',
+    'IDENTIFICATION_COPIE': 'Copie mal identifiée (nom, matricule)',
+  };
 
   @override
   Widget build(BuildContext context) {
     final service = context.read<EtudiantAcademiqueService>();
-    final commun = context.read<CommunService>();
     final utilisateurId = context.read<AuthProvider>().user?.id ?? '';
 
     return EcranRessource(
-      titre: 'Mes recours',
-      sousTitre: 'Contestation d\'une note ou d\'une décision',
-      libelleCreation: 'Nouveau recours',
-      messageVide: 'Aucun recours déposé.',
-      charger: () => service.recours(utilisateurId),
+      titre: 'Recours',
+      sousTitre: 'Signaler une erreur dans une note',
+      libelleCreation: 'Introduire un recours',
+      messageVide: 'Vous n\'avez introduit aucun recours.',
+      charger: () async {
+        final delai = await service.ouvertureRecours(utilisateurId);
+        final recours = await service.recours(utilisateurId);
+        if (mounted) setState(() => _delai = delai);
+        return recours;
+      },
+      entete: (_) => _CarteDelaiRecours(delai: _delai),
       description: DescriptionFiche(
         icone: Icons.gavel_rounded,
-        titre: (f) => _libelleType(f.texte('type', defaut: 'Recours')),
-        sousTitre: (f) => f.texteOuNul('cours', alias: const ['coursTitre']),
+        titre: (f) => f.sousFiche('cours').texte('nom', defaut: 'Recours'),
+        sousTitre: (f) => _libelleMotif(f.texte('type')),
         statut: (f) => _statut(f.texte('statut')),
         details: (f) => [
           LigneDetail(
-            libelle: 'Déposé le',
+            libelle: 'Introduit le',
             valeur: formatDate(f.texteOuNul('dateSoumission')),
           ),
+          if (f.decimalOuNul('noteAvant') != null)
+            LigneDetail(
+              libelle: 'Note contestée',
+              valeur: f.texte('noteAvant'),
+            ),
+          if (f.decimalOuNul('noteCorrigee') != null)
+            LigneDetail(
+              libelle: 'Note corrigée',
+              valeur: f.texte('noteCorrigee'),
+            ),
           if (f.texteOuNul('dateReponse') != null)
             LigneDetail(
               libelle: 'Réponse le',
@@ -615,79 +784,127 @@ class RecoursScreen extends StatelessWidget {
         ],
       ),
       optionsDynamiques: {
-        'coursId': () async {
-          final cours = await service.coursParUtilisateur(utilisateurId);
-          return {
-            for (final c in cours)
-              c.id: c.texte('nom', alias: const ['titre', 'intitule']),
-          };
-        },
-        // Les années DÉCLARÉES par l'établissement, pas une déduite du
-        // calendrier. Un recours déposé sous « 2026-2027 » quand l'exercice
-        // ouvert s'appelle autrement n'est rattaché à rien, et l'étudiant
-        // n'a aucun moyen de le savoir.
-        'anneeAcademique': () async {
-          final annees = await commun.anneesAcademiques();
-          return {
-            for (final a in annees)
-              if (a.texte('libelle').isNotEmpty)
-                a.texte('libelle'): a.booleen('active')
-                    ? '${a.texte('libelle')} (en cours)'
-                    : a.texte('libelle'),
-          };
-        },
+        'coursId': () async => {
+              for (final c in await service.coursParUtilisateur(utilisateurId))
+                c.id: [
+                  c.texte('nom', alias: const ['titre', 'intitule']),
+                  if (c.decimalOuNul('note') != null)
+                    '${c.texte('note')} / ${c.texte('noteMax', defaut: '20')}',
+                ].join(', '),
+            },
       },
-      champsCreation: [
-        const ChampFormulaire(
-          cle: 'type',
-          libelle: 'Type de recours',
-          type: TypeChamp.liste,
-          obligatoire: true,
-          valeurInitiale: 'NOTE',
-          options: {
-            'NOTE': 'Contestation de note',
-            'DELIBERATION': 'Décision de délibération',
-            'ABSENCE': 'Absence à une évaluation',
-            'AUTRE': 'Autre',
-          },
-        ),
-        const ChampFormulaire(
+      champsCreation: const [
+        ChampFormulaire(
           cle: 'coursId',
           libelle: 'Cours concerné',
           type: TypeChamp.liste,
+          obligatoire: true,
         ),
-        const ChampFormulaire(
-          cle: 'anneeAcademique',
-          libelle: 'Année académique',
+        ChampFormulaire(
+          cle: 'type',
+          libelle: 'Motif',
           type: TypeChamp.liste,
+          obligatoire: true,
+          options: _motifs,
         ),
-        const ChampFormulaire(
+        ChampFormulaire(
           cle: 'description',
-          libelle: 'Motif détaillé',
+          libelle: 'Explication',
           type: TypeChamp.multiligne,
           obligatoire: true,
-          indice: 'Exposez précisément les faits contestés.',
+          indice: 'Décrivez l\'erreur constatée.',
+        ),
+        ChampFormulaire(
+          cle: 'pieceJointe',
+          libelle: 'Pièce jointe, facultative',
+          type: TypeChamp.fichier,
+          extensions: ['pdf', 'jpg', 'jpeg', 'png'],
         ),
       ],
-      onCreer: (valeurs) =>
-          service.deposerRecoursDeliberation(utilisateurId, valeurs),
+      onCreer: !_delai.booleen('ouvert')
+          ? null
+          : (valeurs) async {
+              final description = valeurs['description'].toString().trim();
+              if (description.length < 10) {
+                throw ArgumentError(
+                  'Expliquez l\'erreur en dix caractères au moins.',
+                );
+              }
+              final piece = valeurs['pieceJointe'] as FichierChoisi?;
+              await service.introduireRecours(
+                utilisateurId,
+                type: valeurs['type'].toString(),
+                coursId: valeurs['coursId'].toString(),
+                description: description,
+                pieceJointe: piece == null ? null : verifierTaille(piece),
+              );
+            },
     );
   }
 
-  static String _libelleType(String code) => switch (code) {
-        'NOTE' => 'Contestation de note',
-        'DELIBERATION' => 'Décision de délibération',
-        'ABSENCE' => 'Absence à une évaluation',
+  static String _libelleMotif(String code) =>
+      _motifs[code] ??
+      switch (code) {
+        'ERREUR_NOTE' => 'Erreur de note',
+        'ERREUR_MATRICULE' => 'Erreur de matricule',
+        'COURS_MANQUANT' => 'Cours manquant',
+        'CONTESTATION' => 'Contestation générale',
         'AUTRE' => 'Autre',
         _ => code.replaceAll('_', ' '),
       };
 
-  static (String, Color)? _statut(String code) => switch (code.toUpperCase()) {
-        'EN_ATTENTE' || 'SOUMIS' => ('En attente', AppTheme.statutOrange),
-        'EN_COURS' || 'EN_EXAMEN' => ('En examen', AppTheme.statutBleu),
-        'ACCEPTE' || 'FAVORABLE' => ('Accepté', AppTheme.statutVert),
-        'REJETE' || 'DEFAVORABLE' => ('Rejeté', AppTheme.statutRouge),
+  static (String, Color)? _statut(String code) => switch (code) {
+        'SOUMIS' => ('Soumis', AppTheme.statutOrange),
+        'EN_COURS' => ('Examiné par le jury', AppTheme.statutBleu),
+        'ACCEPTE' => ('Accepté', AppTheme.statutVert),
+        'REFUSE' => ('Refusé', AppTheme.statutRouge),
         '' => null,
         _ => (code.replaceAll('_', ' '), AppTheme.statutNavy),
       };
+}
+
+class _CarteDelaiRecours extends StatelessWidget {
+  final Fiche delai;
+
+  const _CarteDelaiRecours({required this.delai});
+
+  String get _texte {
+    if (!delai.booleen('resultatsPublies')) {
+      return 'Aucun résultat n\'a encore été proclamé. Le délai de recours '
+          's\'ouvre à la proclamation.';
+    }
+    final limite = formatDate(delai.texteOuNul('dateLimite'), avecHeure: true);
+    final resultats = [
+      'Résultats',
+      delai.texte('proclamation'),
+      delai.texte('anneeAcademique'),
+    ].where((t) => t.isNotEmpty).join(' ');
+    final publies =
+        formatDate(delai.texteOuNul('publieeLe'), avecHeure: true);
+    return delai.booleen('ouvert')
+        ? '$resultats proclamés le $publies. Vous pouvez introduire un '
+            'recours jusqu\'au $limite.'
+        : '$resultats proclamés le $publies. Le délai de recours a pris fin '
+            'le $limite.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final heures = delai.entier('delaiHeures', defaut: 72);
+    return CartePortail(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const EnteteSection(titre: 'Délai de recours'),
+          Text(_texte, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 8),
+          Text(
+            'Le recours est gratuit. Il porte sur un seul cours et sur une '
+            'erreur matérielle, dans les $heures heures de la proclamation.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
 }

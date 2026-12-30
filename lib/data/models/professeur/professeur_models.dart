@@ -1,3 +1,5 @@
+import '../../../core/utils/formatters.dart';
+
 /// Modèles du portail professeur.
 ///
 /// Correspondent exactement aux réponses de `ProfesseurController`
@@ -189,7 +191,7 @@ class SeanceProfesseur {
 
   /// « L1 · Jour », ou ce qui est connu des deux.
   String get libelleClasse =>
-      [promotionLibelle, vacationNom].where((v) => v != null && v.isNotEmpty).join(' · ');
+      [promotionLibelle, vacationNom].where((v) => v != null && v.isNotEmpty).join(', ');
 
   bool get estTermine => statut == 'done';
   bool get estEnCours => statut == 'active';
@@ -199,16 +201,16 @@ class SeanceProfesseur {
       case 'done':
         return 'Enseigné';
       case 'active':
-        return '● En cours';
+        return 'En cours';
       default:
-        return '◯ À venir';
+        return 'À venir';
     }
   }
 
   String get plageHoraire {
     if (heureDebut == null && heureFin == null) return '';
-    if (heureFin == null) return heureDebut!;
-    return '$heureDebut - $heureFin';
+    if (heureFin == null) return sansSecondes(heureDebut!);
+    return sansSecondes('$heureDebut - $heureFin');
   }
 }
 

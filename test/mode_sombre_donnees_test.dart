@@ -108,7 +108,7 @@ void main() {
             theme: theme(),
             adaptateur: ServeurSimule(),
           );
-          await tester.tap(find.byTooltip('Open navigation menu'));
+          await tester.tap(find.text('Plus'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 400));
           verifier(AuditContraste.auditer(tester), 'tiroir $role — $nomTheme');

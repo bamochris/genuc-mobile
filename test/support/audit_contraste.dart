@@ -212,6 +212,10 @@ class AuditContraste {
     if (widget is Material) return widget.color;
     if (widget is Card) return widget.color;
     if (widget is Container && widget.color != null) return widget.color;
+    // Une puce (`RawChip`) peint son fond, choisi ou non, dans un `Ink`.
+    if (widget is Ink && widget.decoration is ShapeDecoration) {
+      return (widget.decoration! as ShapeDecoration).color;
+    }
     if (widget is DecoratedBox) {
       final decoration = widget.decoration;
       if (decoration is BoxDecoration) {

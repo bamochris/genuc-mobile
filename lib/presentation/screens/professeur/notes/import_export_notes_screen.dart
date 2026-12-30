@@ -143,17 +143,16 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
                 children: [
                   const EnteteSection(
                     titre: 'Format attendu',
-                    icone: Icons.info_rounded,
                   ),
                   Text(
-                    '• Colonnes : MATRICULE, NOTE_TP, NOTE_INTERRO, '
+                    'Colonnes : MATRICULE, NOTE_TP, NOTE_INTERRO, '
                     'NOTE_EXAMEN, APPRECIATION\n'
-                    '• Seul le MATRICULE est obligatoire, les cotes sont '
+                    'Seul le MATRICULE est obligatoire, les cotes sont '
                     'facultatives\n'
-                    '• Le matricule doit correspondre exactement à celui du '
+                    'Le matricule doit correspondre exactement à celui du '
                     'système',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       height: 1.5,
                       color: AppTheme.textSecondaryOf(context),
                     ),
@@ -174,7 +173,6 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
                 children: [
                   const EnteteSection(
                     titre: 'Fichier à importer',
-                    icone: Icons.attach_file_rounded,
                   ),
                   if (_fichier != null)
                     Padding(
@@ -182,7 +180,7 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
                       child: Text(
                         '${_fichier!.nom} (${_fichier!.tailleLisible})',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 14,
                           color: AppTheme.accentLisible(
                             context,
                             AppTheme.statutBleu,
@@ -276,7 +274,7 @@ class _ImportNotesScreenState extends State<ImportNotesScreen> {
         _selectionAnalysee =
             (cle: classe.cle, annee: annee, fichier: fichier.nom);
         _traitement = false;
-        _message = 'Analyse terminée — aucune cote n\'a été enregistrée. '
+        _message = 'Analyse terminée : aucune cote n\'a été enregistrée. '
             'Vérifiez le rapport avant de confirmer.';
         _messageSucces = true;
       });
@@ -369,27 +367,20 @@ class _CarteRapport extends StatelessWidget {
             titre: simulation
                 ? 'Rapport d\'analyse (aucune cote enregistrée)'
                 : 'Résultat de l\'import',
-            icone: simulation ? Icons.search_rounded : Icons.task_alt_rounded,
           ),
           RangeeKpi(
             tuiles: [
               TuileKpi(
-                icone: Icons.check_circle_rounded,
                 valeur: '$valides',
                 libelle: simulation ? 'Lignes valides' : 'Importées',
-                couleur: AppTheme.statutVert,
               ),
               TuileKpi(
-                icone: Icons.error_rounded,
                 valeur: '$erreurs',
                 libelle: 'Erreurs',
-                couleur: AppTheme.statutRouge,
               ),
               TuileKpi(
-                icone: Icons.list_alt_rounded,
                 valeur: '$total',
                 libelle: 'Lignes traitées',
-                couleur: AppTheme.statutBleu,
               ),
             ],
           ),
@@ -398,7 +389,7 @@ class _CarteRapport extends StatelessWidget {
             Text(
               'Détail des erreurs',
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.accentLisible(context, AppTheme.error),
               ),
@@ -408,9 +399,9 @@ class _CarteRapport extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
-                  '• $message',
+                  '$message',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     color: AppTheme.textSecondaryOf(context),
                   ),
                 ),
@@ -422,7 +413,7 @@ class _CarteRapport extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: AppTheme.surfaceAlt(context),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(4),
                 border: Border.all(color: AppTheme.borderOf(context)),
               ),
               child: perime
@@ -430,7 +421,7 @@ class _CarteRapport extends StatelessWidget {
                       'La sélection a changé depuis l\'analyse. '
                       'Relancez l\'analyse avant d\'enregistrer.',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         color: AppTheme.textSecondaryOf(context),
                       ),
                     )
@@ -445,7 +436,7 @@ class _CarteRapport extends StatelessWidget {
                               : 'Les $valides cotes seront enregistrées en '
                                   'statut « soumise ».',
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 14,
                             color: AppTheme.textSecondaryOf(context),
                           ),
                         ),
@@ -470,7 +461,7 @@ class _CarteRapport extends StatelessWidget {
               simulation
                   ? 'Cotes qui seront enregistrées'
                   : 'Détail des cotes importées',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             TableauDefilant(
@@ -492,7 +483,7 @@ class _CarteRapport extends StatelessWidget {
                 child: Text(
                   '… et ${resultats.length - 20} autres',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     color: AppTheme.textMutedOf(context),
                   ),
                 ),

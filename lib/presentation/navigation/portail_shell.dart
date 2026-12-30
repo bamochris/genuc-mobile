@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/errors/api_exception.dart';
 import '../../core/utils/sons_notifications.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/services/appel_api.dart';
 import '../../data/services/commun_service.dart';
+import '../../data/services/etudiant_academique_service.dart';
 import '../../data/services/professeur_pedagogie_service.dart';
 import '../../domain/entities/user.dart';
 import '../config/destinations.dart';
@@ -31,12 +33,7 @@ class PortailScope extends InheritedWidget {
   final Widget tiroir;
   final Widget? barreBasse;
 
-  /// Bande de pastilles des volets du module courant, ou `null` hors module.
-  final Widget? ongletsModule;
 
-  /// Barre de raccourcis (Mon horaire, Mes cours, Messagerie), posée sous la
-  /// barre de titre.
-  final Widget? topbar;
 
   /// Bandeau « vous agissez par délégation pour X », ou `null`.
   ///
@@ -51,6 +48,9 @@ class PortailScope extends InheritedWidget {
   /// Ouvre une destination par son chemin web.
   final void Function(String chemin) ouvrir;
 
+  /// Revient à l'écran précédent ; `null` quand il n'y en a pas.
+  final VoidCallback? reculer;
+
   final String cheminCourant;
 
   /// Utilisateur de la session, pour les destinations qui en ont besoin.
@@ -60,11 +60,10 @@ class PortailScope extends InheritedWidget {
     super.key,
     required this.tiroir,
     required this.barreBasse,
-    required this.ongletsModule,
-    required this.topbar,
     required this.bandeauDelegation,
     required this.actionsGlobales,
     required this.ouvrir,
+    required this.reculer,
     required this.cheminCourant,
     required this.user,
     required super.child,
@@ -97,7 +96,6 @@ class PortailScope extends InheritedWidget {
   @override
   bool updateShouldNotify(PortailScope ancien) =>
       ancien.cheminCourant != cheminCourant ||
-      ancien.ongletsModule != ongletsModule ||
       ancien.bandeauDelegation != bandeauDelegation ||
       ancien.barreBasse != barreBasse;
 }
@@ -126,6 +124,10 @@ class _PortailShellState extends State<PortailShell> {
   /// Modules ouverts par l'établissement. Vide = tout est actif.
   Map<String, bool> _modules = const {};
 
+  /// Projet tutoré, mémoire ou thèse selon le niveau ; vide si l'année de
+  /// l'étudiant n'en comporte pas, `null` tant que le serveur n'a pas répondu.
+  String? _travail;
+
   /// Délégations EN VIGUEUR dont je suis le délégué. Alimente le bandeau
   /// permanent : le délégué doit savoir, sur chaque page, en quel nom il agit.
   List<Fiche> _delegationsRecues = const [];
@@ -136,6 +138,7 @@ class _PortailShellState extends State<PortailShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _chargerEssentiels();
       _chargerModules();
+      _chargerNiveau();
       _chargerDelegations();
     });
   }
@@ -149,6 +152,18 @@ class _PortailShellState extends State<PortailShell> {
       futures.add(context.read<StudentProvider>().loadEssentiels(inscriptionId));
     }
     await Future.wait(futures);
+  }
+
+  Future<void> _chargerNiveau() async {
+    final inscriptionId = widget.user.inscriptionId ?? '';
+    if (_role != 'ETUDIANT' || inscriptionId.isEmpty) return;
+    try {
+      final niveau =
+          await context.read<EtudiantAcademiqueService>().niveau(inscriptionId);
+      if (mounted) setState(() => _travail = niveau.texte('travail'));
+    } on ApiException {
+      // L'entrée garde son libellé général ; l'écran dira ce qu'il en est.
+    }
   }
 
   /// Le menu du web est filtré par `universite.modulesActifs`. Sans ce
@@ -222,16 +237,16 @@ class _PortailShellState extends State<PortailShell> {
           user: widget.user,
           entrees: _entrees,
           cheminCourant: _cheminCourant,
+          travail: _travail,
           onOuvrir: _ouvrir,
         ),
         barreBasse: _barreBasse(),
-        ongletsModule: _ongletsModule(),
-        topbar: _topbar(),
         bandeauDelegation: _delegationsRecues.isEmpty
             ? null
             : BandeauDelegation(delegations: _delegationsRecues),
         actionsGlobales: _actionsGlobales(),
         ouvrir: _ouvrir,
+        reculer: _pile.length > 1 ? _reculer : null,
         user: widget.user,
         // `Builder` : l'écran doit être construit **sous** le scope, sinon il
         // n'y trouve ni le tiroir ni l'utilisateur (le contexte du shell est
@@ -245,50 +260,6 @@ class _PortailShellState extends State<PortailShell> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget? _ongletsModule() {
-    final module = MenuPortail.moduleDe(_role, _cheminCourant);
-    if (module == null || module.destinations.length < 2) return null;
-    return _OngletsModule(
-      module: module,
-      cheminCourant: _cheminCourant,
-      onOuvrir: _ouvrir,
-    );
-  }
-
-  /// Barre de raccourcis : les trois gestes fréquents accessibles depuis
-  /// n'importe quelle page. Adapter les chemins au rôle, comme le fait
-  /// `MenuPortail` pour le reste de la navigation.
-  ///
-  /// Ordre demandé : mon horaire, mes cours, messagerie. L'enseignant n'a pas
-  /// d'« horaire » mais le planning de ses cours, qui joue le même rôle.
-  Widget? _topbar() {
-    final chemins = switch (_role) {
-      'ETUDIANT' => [
-          '/etudiant/horaire',
-          '/etudiant/mes-cours',
-          '/etudiant/messagerie',
-        ],
-      'PROFESSEUR' => [
-          '/professeur/mes-cours/planning',
-          '/professeur/mes-cours',
-          '/professeur/messagerie',
-        ],
-      _ => const <String>[],
-    };
-
-    final destinations = chemins
-        .map(MenuPortail.destination)
-        .whereType<Destination>()
-        .toList();
-    if (destinations.isEmpty) return null;
-
-    return _TopbarRapide(
-      destinations: destinations,
-      cheminCourant: _cheminCourant,
-      onOuvrir: _ouvrir,
     );
   }
 
@@ -312,24 +283,44 @@ class _PortailShellState extends State<PortailShell> {
 
   List<Widget> _actionsGlobales() {
     final estSombre = Theme.of(context).brightness == Brightness.dark;
+    final messagerie = switch (_role) {
+      'ETUDIANT' => '/etudiant/messagerie',
+      'PROFESSEUR' => '/professeur/messagerie',
+      _ => null,
+    };
     return [
-      IconButton(
-        icon: Icon(
-          estSombre ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+      if (messagerie != null)
+        _BoutonCompteur(
+          icone: Icons.mail_outline_rounded,
+          libelle: 'Messagerie',
+          compte: context.select<StudentProvider, int>(
+              (p) => p.dashboard?.stats.messagesNonLus ?? 0),
+          onPressed: () => _ouvrir(messagerie),
         ),
-        tooltip: estSombre ? 'Thème clair' : 'Thème sombre',
-        onPressed: () => context.read<ThemeProvider>().setThemeMode(
-              estSombre ? ThemeMode.light : ThemeMode.dark,
-            ),
+      Builder(
+        builder: (context) => _BoutonCompteur(
+          icone: Icons.notifications_none_rounded,
+          libelle: 'Notifications',
+          compte:
+              context.select<NotificationProvider, int>((p) => p.unreadCount),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+          ),
+        ),
       ),
-      const _BoutonNotifications(),
       PopupMenuButton<Object>(
-        tooltip: 'Son et déconnexion',
-        onSelected: (choix) => choix is SonGenuc
-            ? SonsNotifications.regler(
-                choix, !SonsNotifications.actifs[choix]!.value)
-            : _confirmerDeconnexion(),
+        tooltip: 'Thème, sons et déconnexion',
+        onSelected: (choix) => switch (choix) {
+          SonGenuc() =>
+            SonsNotifications.regler(choix, !SonsNotifications.actifs[choix]!.value),
+          ThemeMode() => context.read<ThemeProvider>().setThemeMode(choix),
+          _ => _confirmerDeconnexion(),
+        },
         itemBuilder: (_) => [
+          PopupMenuItem(
+            value: estSombre ? ThemeMode.light : ThemeMode.dark,
+            child: Text(estSombre ? 'Thème clair' : 'Thème sombre'),
+          ),
           for (final s in SonGenuc.values)
             CheckedPopupMenuItem(
               value: s,
@@ -344,25 +335,13 @@ class _PortailShellState extends State<PortailShell> {
   }
 
   Future<void> _confirmerDeconnexion() async {
-    final confirme = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Déconnexion'),
-        content: const Text('Voulez-vous vous déconnecter ?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuler'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.error),
-            child: const Text('Déconnexion'),
-          ),
-        ],
-      ),
+    final confirme = await confirmer(
+      context,
+      titre: 'Déconnexion',
+      texte: 'Voulez-vous vous déconnecter ?',
+      action: 'Déconnexion',
     );
-    if (confirme != true || !mounted) return;
+    if (!confirme || !mounted) return;
     // `_RacineAuthentifiee` ramène seule vers l'écran de connexion.
     await context.read<AuthProvider>().logout();
   }
@@ -372,519 +351,199 @@ class _PortailShellState extends State<PortailShell> {
 // Tiroir de navigation
 // ─────────────────────────────────────────────────────────────
 
+/// Menu du portail : texte seul, titres ambre, entrée courante en blanc. Fond
+/// marine opaque dans les deux thèmes, comme le menu du web.
 class _Tiroir extends StatelessWidget {
   final User user;
   final List<EntreeMenu> entrees;
   final String cheminCourant;
+  final String? travail;
   final void Function(String) onOuvrir;
 
   const _Tiroir({
     required this.user,
     required this.entrees,
     required this.cheminCourant,
+    required this.travail,
     required this.onOuvrir,
   });
 
+  String? _libelle(Destination d) {
+    if (d.chemin != '/etudiant/tfc' || travail == null) return d.libelle;
+    return travail!.isEmpty ? null : travail;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final classe = context.select<StudentProvider, String>(
+        (p) => p.dashboard?.classe ?? '');
+
+    Widget ligne(Destination d) {
+      final libelle = _libelle(d);
+      if (libelle == null) return const SizedBox.shrink();
+      return _LigneTiroir(
+        libelle: libelle,
+        actif: d.chemin == cheminCourant,
+        onTap: () {
+          Navigator.of(context).pop();
+          onOuvrir(d.chemin);
+        },
+      );
+    }
 
     return Drawer(
-      child: Column(
-        children: [
-          _EnTeteTiroir(),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              children: [
-                for (final entree in entrees)
-                  switch (entree) {
-                    EntreeSimple(:final destination) => _LigneTiroir(
-                        destination: destination,
-                        actif: destination.chemin == cheminCourant,
-                        onTap: () => _aller(context, destination.chemin),
-                      ),
-                    EntreeModule(:final module) => _ModuleTiroir(
-                        module: module,
-                        cheminCourant: cheminCourant,
-                        onTap: (chemin) => _aller(context, chemin),
-                      ),
-                  },
-              ],
-            ),
-          ),
-          // `SafeArea(top: false)` : sans lui, la barre de navigation système
-          // recouvrait le bas du tiroir et coupait le nom de l'étudiant.
-          SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: AppTheme.borderOf(context)),
-                ),
-              ),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: AppTheme.primary,
-                    child: Text(
-                      _initiales(user.nomComplet ?? user.email),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
+                  Image.asset(
+                    'assets/images/logo-genuc.png',
+                    height: 34,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          user.nomComplet ?? user.email ?? 'Utilisateur',
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyMedium
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          (user.role ?? 'Utilisateur').replaceAll('_', ' '),
-                          style: textTheme.bodySmall?.copyWith(fontSize: 12),
-                        ),
-                      ],
+                  const SizedBox(width: 10),
+                  const Text(
+                    'GENUC',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  for (final entree in entrees)
+                    ...switch (entree) {
+                      EntreeSimple(:final destination) => [ligne(destination)],
+                      EntreeModule(:final module) => [
+                          _TitreTiroir(titre: module.libelle),
+                          for (final d in module.destinations) ligne(d),
+                        ],
+                    },
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: Color(0x29FFFFFF))),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user.nomComplet ?? user.email ?? 'Utilisateur',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                  Text(
+                    (user.role ?? '').toUpperCase() == 'PROFESSEUR'
+                        ? 'Professeur'
+                        : classe,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFB4C5E4),
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
-
-  void _aller(BuildContext context, String chemin) {
-    Navigator.of(context).pop();
-    onOuvrir(chemin);
-  }
-
-  static String _initiales(String? nom) {
-    if (nom == null || nom.trim().isEmpty) return '?';
-    final parties = nom.trim().split(RegExp(r'\s+'));
-    if (parties.length >= 2) {
-      return '${parties.first[0]}${parties.last[0]}'.toUpperCase();
-    }
-    final seul = parties.first;
-    return (seul.length >= 2 ? seul.substring(0, 2) : seul).toUpperCase();
-  }
 }
 
-class _EnTeteTiroir extends StatelessWidget {
+class _TitreTiroir extends StatelessWidget {
+  final String titre;
+
+  const _TitreTiroir({required this.titre});
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.only(
-        top: MediaQuery.paddingOf(context).top + 20,
-        left: 20,
-        right: 20,
-        bottom: 20,
-      ),
+      margin: const EdgeInsets.only(top: 12, bottom: 8),
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppTheme.primary, AppTheme.primaryDark],
-        ),
+        border: Border(top: BorderSide(color: Color(0x1FFFFFFF))),
       ),
-      child: Column(
-        children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppTheme.bleuCiel.withValues(alpha: 0.8),
-                width: 3,
-              ),
-            ),
-            child: ClipOval(
-              child: Image.asset(
-                'assets/images/logo-genuc.png',
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Icon(
-                  Icons.school_rounded,
-                  size: 30,
-                  color: Colors.white,
-                ),
-              ),
-            ),
+      child: Semantics(
+        header: true,
+        child: Text(
+          titre,
+          style: const TextStyle(
+            color: Color(0xFFF2B95C),
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
           ),
-          const SizedBox(height: 12),
-          Text(
-            'GENUC',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  letterSpacing: 2,
-                ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _LigneTiroir extends StatelessWidget {
-  final Destination destination;
+  final String libelle;
   final bool actif;
   final VoidCallback onTap;
 
   const _LigneTiroir({
-    required this.destination,
+    required this.libelle,
     required this.actif,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      selected: actif,
-      selectedTileColor:
-          AppTheme.fondPastille(context, AppTheme.iconAccent(context)),
-      leading: IconePlaque(
-        icone: destination.icone,
-        couleur: destination.couleur,
-        taille: 34,
-      ),
-      title: Text(
-        destination.libelle,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: actif ? FontWeight.w800 : FontWeight.w600,
-            ),
-      ),
-      onTap: onTap,
-    );
-  }
-}
-
-class _ModuleTiroir extends StatelessWidget {
-  final ModuleMenu module;
-  final String cheminCourant;
-  final void Function(String) onTap;
-
-  const _ModuleTiroir({
-    required this.module,
-    required this.cheminCourant,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final contientCourant =
-        module.destinations.any((d) => d.chemin == cheminCourant);
-
-    return ExpansionTile(
-      // Le module de la page ouverte est déplié : sinon, l'utilisateur qui
-      // ouvre le tiroir depuis un volet ne voit pas où il se trouve.
-      initiallyExpanded: contientCourant,
-      leading: IconePlaque(
-        icone: module.icone,
-        couleur: module.couleur,
-        taille: 34,
-      ),
-      title: Text(
-        module.libelle,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: contientCourant ? FontWeight.w800 : FontWeight.w600,
-            ),
-      ),
-      iconColor: AppTheme.iconAccent(context),
-      collapsedIconColor: AppTheme.iconAccent(context),
-      childrenPadding: const EdgeInsets.only(left: 16),
-      children: [
-        for (final destination in module.destinations)
-          ListTile(
-            selected: destination.chemin == cheminCourant,
-            selectedTileColor:
-                AppTheme.fondPastille(context, AppTheme.iconAccent(context)),
-            leading: IconePlaque(
-              icone: destination.icone,
-              couleur: destination.couleur,
-              taille: 30,
-            ),
-            title: Text(
-              destination.libelle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: destination.chemin == cheminCourant
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                  ),
-            ),
-            onTap: () => onTap(destination.chemin),
-          ),
-      ],
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Onglets du module courant
-// ─────────────────────────────────────────────────────────────
-
-/// Pastilles des volets du module, posées au-dessus du contenu.
-///
-/// Pendant mobile de `ModuleTabs` : elles défilent horizontalement, une barre
-/// d'onglets à six volets ne tenant pas sur 360 px.
-class _OngletsModule extends StatelessWidget {
-  final ModuleMenu module;
-  final String cheminCourant;
-  final void Function(String) onOuvrir;
-
-  const _OngletsModule({
-    required this.module,
-    required this.cheminCourant,
-    required this.onOuvrir,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: AppTheme.borderOf(context)),
-        ),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(
-          horizontal: Responsive.margePage(context).left,
-        ),
-        child: Row(
-          children: [
-            for (final destination in module.destinations) ...[
-              _Pastille(
-                destination: destination,
-                actif: destination.chemin == cheminCourant,
-                onTap: () => onOuvrir(destination.chemin),
-              ),
-              const SizedBox(width: 8),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Pastille extends StatelessWidget {
-  final Destination destination;
-  final bool actif;
-  final VoidCallback onTap;
-
-  const _Pastille({
-    required this.destination,
-    required this.actif,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = AppTheme.accentLisible(context, destination.couleur);
-
-    return InkWell(
-      onTap: actif ? null : onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: actif
-              ? AppTheme.fondPastille(context, accent)
-              : AppTheme.surfaceAlt(context),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: actif ? accent : AppTheme.borderOf(context),
-            width: actif ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              destination.icone,
-              size: 15,
-              color: actif ? accent : AppTheme.textMutedOf(context),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              destination.libelle,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: actif ? FontWeight.w700 : FontWeight.w500,
-                color: actif ? accent : AppTheme.textSecondaryOf(context),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Topbar — raccourcis supérieurs
-// ─────────────────────────────────────────────────────────────
-
-/// Repère de la barre de raccourcis. Ses libellés existent aussi dans le
-/// tiroir et la barre basse : sans clé, un test ne saurait pas lequel des
-/// trois « Mes cours » il vient de toucher.
-const Key cleTopbar = Key('topbar-raccourcis');
-
-/// Barre de raccourcis, posée juste sous la barre de titre : Mon horaire, Mes
-/// cours et Messagerie, accessibles depuis n'importe quelle page du portail.
-/// Chaque entrée ouvre sa destination via le chemin web, comme les tuiles et
-/// la barre basse — pas de push de classe ici non plus.
-class _TopbarRapide extends StatelessWidget {
-  final List<Destination> destinations;
-  final String cheminCourant;
-  final void Function(String) onOuvrir;
-
-  const _TopbarRapide({
-    required this.destinations,
-    required this.cheminCourant,
-    required this.onOuvrir,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Posée sous la barre de titre, dont elle reprend le fond : les deux ne
-    // font qu'un bloc d'en-tête bleu nuit. Sur une surface claire, la bande de
-    // raccourcis découpait l'écran en tranches — bleu nuit, clair, contenu.
-    //
-    // Pas de décalage de barre d'état ici : la barre de titre, revenue dans sa
-    // tranche du Scaffold, s'en charge déjà.
-    final fond = Theme.of(context).appBarTheme.backgroundColor ??
-        Theme.of(context).colorScheme.primary;
-
-    return Container(
-      key: cleTopbar,
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      decoration: BoxDecoration(
-        color: fond,
-        border: Border(
-          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
-        ),
-      ),
-      child: SizedBox(
-        // Hauteur fixe : le trait de l'onglet actif doit venir mourir sur la
-        // bordure basse de la barre, ce qu'un contenu à hauteur libre ne
-        // garantit pas d'un rôle à l'autre.
-        height: 54,
-        child: Row(
-          children: [
-            for (final destination in destinations)
-              Expanded(
-                child: _BoutonTopbar(
-                  destination: destination,
-                  actif: destination.chemin == cheminCourant,
-                  onTap: () => onOuvrir(destination.chemin),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BoutonTopbar extends StatelessWidget {
-  final Destination destination;
-  final bool actif;
-  final VoidCallback onTap;
-
-  const _BoutonTopbar({
-    required this.destination,
-    required this.actif,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Le fond de la barre est le bleu nuit de marque dans les deux thèmes :
-    // les teintes se lisent donc sur sombre, quel que soit le réglage.
-    final accent = destination.couleur;
-    final couleur = actif ? accent : Colors.white.withValues(alpha: 0.72);
-
-    return InkWell(
-      // L'onglet courant ne se rouvre pas : le geste n'aurait aucun effet et
-      // l'encre laisserait croire le contraire.
-      onTap: actif ? null : onTap,
-      child: Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(destination.glyphe(actif: actif), size: 21, color: couleur),
-              const SizedBox(height: 3),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  destination.libelle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11,
-                    height: 1.1,
-                    fontWeight: actif ? FontWeight.w700 : FontWeight.w500,
-                    color: couleur,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 5),
-            ],
-          ),
-          // Trait de l'onglet actif, posé sur la bordure basse de la barre.
-          // L'opacité s'anime plutôt que la largeur : dans un `Stack`, une
-          // largeur interpolée vers `double.infinity` ne donne rien de
-          // visible, l'enfant étant de toute façon borné par l'onglet.
-          AnimatedOpacity(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            opacity: actif ? 1 : 0,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: actif ? Colors.white : const Color(0x47000000),
+        borderRadius: BorderRadius.circular(4),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(4),
+          child: Semantics(
+            selected: actif,
             child: Container(
-              height: 3,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: accent,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(3),
+              constraints: const BoxConstraints(minHeight: 48),
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Text(
+                libelle,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: actif ? AppTheme.primary : Colors.white,
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 }
-
-// ─────────────────────────────────────────────────────────────
-// Barre basse
-// ─────────────────────────────────────────────────────────────
 
 /// Les quatre gestes répétés, à portée de pouce, plus l'accès au menu complet.
 class _BarreBasse extends StatelessWidget {
-  final List<(Destination, String)> destinations;
+  final List<(Destination, String, String)> destinations;
   final String cheminCourant;
   final void Function(String) onOuvrir;
 
@@ -907,20 +566,20 @@ class _BarreBasse extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.glass(context),
+        color: Theme.of(context).colorScheme.surface,
         border: Border(top: BorderSide(color: AppTheme.borderOf(context))),
       ),
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 58,
+          height: 62,
           child: Row(
             children: [
-              for (final (destination, racine) in destinations)
+              for (final (destination, racine, libelle) in destinations)
                 Expanded(
                   child: _BoutonBarre(
                     icone: destination.glyphe(actif: _actif(racine)),
-                    libelle: destination.libelle,
+                    libelle: libelle,
                     actif: _actif(racine),
                     onTap: () => onOuvrir(destination.chemin),
                   ),
@@ -960,87 +619,70 @@ class _BoutonBarre extends StatelessWidget {
   Widget build(BuildContext context) {
     final couleur = actif
         ? AppTheme.iconAccent(context)
-        : AppTheme.textMutedOf(context);
+        : AppTheme.textSecondaryOf(context);
 
-    return InkWell(
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Alvéole teintée sous l'onglet courant : c'est elle, plus que la
-          // couleur seule, qui fait ressortir l'onglet d'un coup d'œil.
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-            decoration: BoxDecoration(
-              color: actif
-                  ? AppTheme.fondPastille(context, couleur)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(icone, size: 21, color: couleur),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            libelle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: actif ? FontWeight.w700 : FontWeight.w500,
-              color: couleur,
+    return Semantics(
+      selected: actif,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: actif ? couleur : Colors.transparent,
+                width: 3,
+              ),
             ),
           ),
-        ],
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icone, size: 22, color: couleur),
+              const SizedBox(height: 3),
+              Text(
+                libelle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: actif ? FontWeight.w700 : FontWeight.w500,
+                  color: couleur,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// Divers
-// ─────────────────────────────────────────────────────────────
+class _BoutonCompteur extends StatelessWidget {
+  final IconData icone;
+  final String libelle;
+  final int compte;
+  final VoidCallback onPressed;
 
-class _BoutonNotifications extends StatelessWidget {
-  const _BoutonNotifications();
+  const _BoutonCompteur({
+    required this.icone,
+    required this.libelle,
+    required this.compte,
+    required this.onPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final compte =
-        context.select<NotificationProvider, int>((p) => p.unreadCount);
-
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        IconButton(
-          icon: const Icon(Icons.notifications_rounded),
-          tooltip: 'Notifications',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-          ),
-        ),
-        if (compte > 0)
-          Positioned(
-            top: 8,
-            right: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: BoxDecoration(
-                color: AppTheme.error,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                compte > 99 ? '99+' : '$compte',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-      ],
+    return IconButton(
+      tooltip: compte > 0 ? '$libelle, $compte non lus' : libelle,
+      onPressed: onPressed,
+      icon: Badge(
+        isLabelVisible: compte > 0,
+        backgroundColor: AppTheme.error,
+        textColor: Colors.white,
+        label: Text(compte > 99 ? '99+' : '$compte'),
+        child: Icon(icone),
+      ),
     );
   }
 }

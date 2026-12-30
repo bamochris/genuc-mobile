@@ -108,7 +108,7 @@ class _TransfertDemandeScreenState extends State<TransfertDemandeScreen> {
         _dossier = dossier;
         _universites = {
           for (final u in universites)
-            u.id: u.texte('nom', alias: const ['sigle'], defaut: '—'),
+            u.id: u.texte('nom', alias: const ['sigle'], defaut: '–'),
         };
         // L'année d'accueil est proposée depuis le référentiel — l'année de
         // l'inscription — et non calculée sur l'horloge : l'année académique
@@ -154,7 +154,7 @@ class _TransfertDemandeScreenState extends State<TransfertDemandeScreen> {
       setState(() {
         _filieres = {
           for (final f in filieres)
-            f.id: f.texte('nom', alias: const ['libelle', 'intitule'], defaut: '—'),
+            f.id: f.texte('nom', alias: const ['libelle', 'intitule'], defaut: '–'),
         };
         _chargementFilieres = false;
       });
@@ -185,7 +185,7 @@ class _TransfertDemandeScreenState extends State<TransfertDemandeScreen> {
       setState(() {
         _promotions = {
           for (final p in promotions)
-            p.id: p.texte('libelle', alias: const ['nom'], defaut: '—'),
+            p.id: p.texte('libelle', alias: const ['nom'], defaut: '–'),
         };
         _chargementPromotions = false;
       });
@@ -353,7 +353,7 @@ class _TransfertDemandeScreenState extends State<TransfertDemandeScreen> {
                 'pourrez la relire, puis la soumettre depuis la liste de vos '
                 'demandes.',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 14,
                   color: AppTheme.textMutedOf(context),
                 ),
               ),
@@ -373,30 +373,29 @@ class _TransfertDemandeScreenState extends State<TransfertDemandeScreen> {
         children: [
           const EnteteSection(
             titre: 'Votre situation actuelle',
-            icone: Icons.school_rounded,
           ),
           LigneDetail(
             libelle: 'Établissement',
-            valeur: d?.texte('universiteNom', defaut: '—') ?? '—',
+            valeur: d?.texte('universiteNom', defaut: '–') ?? '–',
           ),
           LigneDetail(
             libelle: 'Filière',
-            valeur: d?.texte('filiereNom', defaut: '—') ?? '—',
+            valeur: d?.texte('filiereNom', defaut: '–') ?? '–',
           ),
           LigneDetail(
             libelle: 'Promotion',
-            valeur: d?.texte('promotionLibelle', defaut: '—') ?? '—',
+            valeur: d?.texte('promotionLibelle', defaut: '–') ?? '–',
           ),
           LigneDetail(
             libelle: 'Année',
-            valeur: d?.texte('anneeAcademiqueLibelle', defaut: '—') ?? '—',
+            valeur: d?.texte('anneeAcademiqueLibelle', defaut: '–') ?? '–',
           ),
           const SizedBox(height: 6),
           Text(
             'Ces informations viennent de votre dossier d\'inscription : elles '
             'ne se saisissent pas.',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textMutedOf(context),
             ),
           ),
@@ -412,7 +411,6 @@ class _TransfertDemandeScreenState extends State<TransfertDemandeScreen> {
         children: [
           const EnteteSection(
             titre: 'Où vous souhaitez aller',
-            icone: Icons.swap_horiz_rounded,
           ),
           DropdownButtonFormField<String>(
             initialValue: _type,
@@ -499,7 +497,7 @@ class _TransfertDemandeScreenState extends State<TransfertDemandeScreen> {
             isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Semestre d\'accueil',
-              helperText: 'Facultatif — le système classique enseigne à '
+              helperText: 'Facultatif : le système classique enseigne à '
                   'l\'année.',
             ),
             items: const [
@@ -520,7 +518,6 @@ class _TransfertDemandeScreenState extends State<TransfertDemandeScreen> {
         children: [
           const EnteteSection(
             titre: 'Motif de la demande',
-            icone: Icons.edit_note_rounded,
           ),
           TextFormField(
             controller: _motif,

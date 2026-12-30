@@ -125,16 +125,16 @@ class EcranRessource extends StatefulWidget {
 /// Action contextuelle sur une fiche (valider, télécharger, commenter…).
 class ActionFiche {
   final String libelle;
-  final IconData icone;
-  final Color couleur;
+
+  /// Suppression, rejet ou annulation : bouton rouge.
+  final bool destructif;
   final Future<void> Function(BuildContext, Fiche) executer;
   final bool Function(Fiche)? visiblePour;
 
   const ActionFiche({
     required this.libelle,
-    required this.icone,
     required this.executer,
-    this.couleur = AppTheme.statutBleu,
+    this.destructif = false,
     this.visiblePour,
   });
 }
@@ -263,24 +263,24 @@ class _EcranRessourceState extends State<EcranRessource> {
                 compact: true,
               ),
             ],
-      floatingActionButton: peutCreer
-          ? FloatingActionButton.extended(
+      boutonPrincipal: peutCreer
+          ? ElevatedButton(
               onPressed: () => widget.onNouveau != null
                   ? _ouvrirEcranCreation()
                   : _ouvrirCreation(),
-              icon: const Icon(Icons.add_rounded),
-              label: Text(widget.libelleCreation),
+              child: Text(widget.libelleCreation),
             )
           : null,
       corps: EtatRequete(
         chargement: _chargement,
         erreur: _erreur,
-        vide: _fiches.isEmpty,
+        // Un en-tête reste utile sur une liste vide (délai, pièces à fournir).
+        vide: _fiches.isEmpty && widget.entete == null,
         onReessayer: _charger,
         messageVide: widget.messageVide,
         iconeVide: widget.description.icone,
         enfant: ListView(
-          padding: Responsive.margePage(context).copyWith(bottom: 96),
+          padding: Responsive.margePage(context).copyWith(bottom: 16),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             if (_message != null)
@@ -293,7 +293,7 @@ class _EcranRessourceState extends State<EcranRessource> {
               widget.entete!(context),
               const SizedBox(height: 16),
             ],
-            if (widget.recherche)
+            if (widget.recherche && _fiches.isNotEmpty)
               BarreFiltres(
                 indice: 'Rechercher…',
                 onRecherche: (v) => setState(() => _recherche = v),
@@ -302,7 +302,9 @@ class _EcranRessourceState extends State<EcranRessource> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 40),
                 child: Text(
-                  'Aucun résultat pour cette recherche.',
+                  _fiches.isEmpty
+                      ? widget.messageVide
+                      : 'Aucun résultat pour cette recherche.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textMutedOf(context)),
                 ),
@@ -416,28 +418,14 @@ class _EcranRessourceState extends State<EcranRessource> {
   }
 
   Future<void> _supprimer(Fiche fiche) async {
-    final confirme = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Supprimer'),
-        content: Text(
-          'Supprimer « ${widget.description.titre(fiche)} » ? '
+    final confirme = await confirmer(
+      context,
+      titre: 'Supprimer',
+      texte: 'Supprimer « ${widget.description.titre(fiche)} » ? '
           'Cette action est définitive.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuler'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: AppTheme.error),
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
+      action: 'Supprimer',
     );
-    if (confirme != true || !mounted) return;
+    if (!confirme || !mounted) return;
 
     try {
       await widget.onSupprimer!(fiche);
@@ -510,7 +498,7 @@ class _CarteFiche extends StatelessWidget {
                   description.titre(fiche),
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                 ),
               ),
@@ -525,7 +513,7 @@ class _CarteFiche extends StatelessWidget {
             Text(
               sousTitre,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 color: AppTheme.textSecondaryOf(context),
               ),
             ),
@@ -538,42 +526,35 @@ class _CarteFiche extends StatelessWidget {
             const SizedBox(height: 12),
             Divider(color: AppTheme.borderOf(context), height: 1),
             const SizedBox(height: 8),
-            // Défile : quatre actions ne tiennent pas sur 360 px de large.
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final action in actionsVisibles)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: TextButton.icon(
-                        onPressed: () => onAction(action, fiche),
-                        icon: Icon(action.icone, size: 16),
-                        label: Text(action.libelle),
-                        style: TextButton.styleFrom(
-                          foregroundColor:
-                              AppTheme.accentLisible(context, action.couleur),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                      ),
-                    ),
-                  if (onSupprimer != null)
-                    TextButton.icon(
-                      onPressed: onSupprimer,
-                      icon: const Icon(Icons.delete_rounded, size: 16),
-                      label: const Text('Supprimer'),
-                      style: TextButton.styleFrom(
-                        foregroundColor:
-                            AppTheme.accentLisible(context, AppTheme.error),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                ],
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final action in actionsVisibles)
+                  _bouton(context, action.libelle, action.destructif,
+                      () => onAction(action, fiche)),
+                if (onSupprimer != null)
+                  _bouton(context, 'Supprimer', true, onSupprimer!),
+              ],
             ),
           ],
         ],
       ),
+    );
+  }
+
+  static Widget _bouton(BuildContext context, String libelle, bool destructif,
+      VoidCallback onPressed) {
+    final rouge = AppTheme.errorOf(context);
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: destructif
+          ? OutlinedButton.styleFrom(
+              foregroundColor: rouge,
+              side: BorderSide(color: rouge),
+            )
+          : null,
+      child: Text(libelle),
     );
   }
 }

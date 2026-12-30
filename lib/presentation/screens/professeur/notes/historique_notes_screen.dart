@@ -16,7 +16,7 @@ const Map<String, (String, Color)> statutsCotes = {
   'EN_COURS': ('En cours de saisie', AppTheme.statutOrange),
   'SOUMISE': ('Soumise au département', AppTheme.statutBleu),
   'VALIDEE_CHEF': ('Visée par le département', AppTheme.statutBleu),
-  'VALIDEE': ('Validée par la faculté ou la section', AppTheme.statutViolet),
+  'VALIDEE': ('Validée par la faculté ou la section', AppTheme.statutBleu),
   'CONTESTEE': ('En recours', AppTheme.statutRouge),
   'PUBLIEE': ('Publiée', AppTheme.statutVert),
 };
@@ -176,7 +176,7 @@ class _CarteNoteHistorique extends StatelessWidget {
                           .join(' ')
                           .trim()
                           .isEmpty
-                      ? '—'
+                      ? '–'
                       : [note.texte('etudiantPrenom'), note.texte('etudiantNom')]
                           .where((v) => v.isNotEmpty)
                           .join(' '),
@@ -193,11 +193,11 @@ class _CarteNoteHistorique extends StatelessWidget {
           LigneDetail(libelle: 'Cours', valeur: note.texte('coursCode')),
           LigneDetail(
             libelle: 'Cote',
-            valeur: valeur == null ? '—' : '${valeur.toStringAsFixed(2)}/20',
+            valeur: valeur == null ? '–' : '${valeur.toStringAsFixed(2)}/20',
           ),
           LigneDetail(
             libelle: 'Année',
-            valeur: note.texte('anneeAcademique', defaut: '—'),
+            valeur: note.texte('anneeAcademique', defaut: '–'),
           ),
           LigneDetail(
             libelle: 'Encodée le',

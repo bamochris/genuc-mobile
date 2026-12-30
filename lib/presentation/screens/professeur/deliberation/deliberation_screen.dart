@@ -131,7 +131,7 @@ class _DeliberationProfesseurScreenState
 
     return PagePortail(
       titre: 'Suivi de mes cotes',
-      sousTitre: '${_annee ?? 'aucune année ouverte'} · ${_classes[_cle]?.libelle ?? 'aucune classe choisie'}',
+      sousTitre: '${_annee ?? 'aucune année ouverte'}, ${_classes[_cle]?.libelle ?? 'aucune classe choisie'}',
       onRafraichir: _charger,
       corps: EtatRequete(
         chargement: _chargement,
@@ -200,34 +200,26 @@ class _DeliberationProfesseurScreenState
               RangeeKpi(
                 tuiles: [
                   TuileKpi(
-                    icone: Icons.groups_rounded,
                     valeur: '${_notes.length}',
                     libelle: 'Étudiants',
-                    couleur: AppTheme.statutBleu,
                   ),
                   TuileKpi(
-                    icone: Icons.functions_rounded,
                     valeur: valeurs.isEmpty
-                        ? '—'
+                        ? '–'
                         : (valeurs.reduce((a, b) => a + b) / valeurs.length)
                             .toStringAsFixed(2),
                     libelle: 'Moyenne',
-                    couleur: AppTheme.statutViolet,
                   ),
                   TuileKpi(
-                    icone: Icons.check_circle_rounded,
                     valeur: '$admis',
                     libelle: 'Réussites',
                     detail: valeurs.isEmpty
                         ? null
                         : '${(admis * 100 / valeurs.length).round()} %',
-                    couleur: AppTheme.statutVert,
                   ),
                   TuileKpi(
-                    icone: Icons.cancel_rounded,
                     valeur: '${valeurs.length - admis}',
                     libelle: 'Échecs',
-                    couleur: AppTheme.statutRouge,
                   ),
                 ],
               ),
@@ -265,14 +257,14 @@ class _DeliberationProfesseurScreenState
                             .where((v) => v.isNotEmpty)
                             .join(' '),
                       ),
-                      Text(note.texte('matricule', defaut: '—')),
+                      Text(note.texte('matricule', defaut: '–')),
                       Text(_valeur(note, 'noteInterrogation')),
                       Text(_valeur(note, 'noteTP')),
                       Text(_valeur(note, 'noteExamen')),
                       Text(
-                        _retenue(note)?.toStringAsFixed(1) ?? '—',
+                        _retenue(note)?.toStringAsFixed(1) ?? '–',
                         style: TextStyle(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: AppTheme.accentLisible(
                             context,
                             (_retenue(note) ?? 0) >= 10
@@ -299,6 +291,6 @@ class _DeliberationProfesseurScreenState
 
   static String _valeur(Fiche note, String cle) {
     final v = note.decimalOuNul(cle);
-    return v == null ? '—' : v.toStringAsFixed(1);
+    return v == null ? '–' : v.toStringAsFixed(1);
   }
 }

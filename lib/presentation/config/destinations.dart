@@ -69,15 +69,12 @@ class Destination {
   /// distingue plus que par sa couleur. Seules les destinations qui figurent
   /// dans une barre en ont besoin ; ailleurs `icone` suffit.
   final IconData? iconeContour;
-
-  final Color couleur;
   final WidgetBuilder construire;
 
   const Destination({
     required this.chemin,
     required this.libelle,
     required this.icone,
-    required this.couleur,
     required this.construire,
     this.iconeContour,
   });
@@ -92,15 +89,11 @@ class Destination {
 class ModuleMenu {
   final String cle;
   final String libelle;
-  final IconData icone;
-  final Color couleur;
   final List<Destination> destinations;
 
   const ModuleMenu({
     required this.cle,
     required this.libelle,
-    required this.icone,
-    required this.couleur,
     required this.destinations,
   });
 }
@@ -122,31 +115,23 @@ class EntreeModule extends EntreeMenu {
 }
 
 // Couleurs d'icônes, alignées sur `ICON_COLORS` de `Navbar.jsx`.
-const Color _bleu = Color(0xFF60A5FA);
-const Color _vert = Color(0xFF34D399);
-const Color _jaune = Color(0xFFFCD34D);
-const Color _rose = Color(0xFFF472B6);
-const Color _violet = Color(0xFFA78BFA);
-const Color _ambre = Color(0xFFFBBF24);
-const Color _gris = Color(0xFF9CA3AF);
-const Color _rouge = Color(0xFFF87171);
 
 class MenuPortail {
   MenuPortail._();
 
   static List<EntreeMenu> pourRole(String role) => switch (role.toUpperCase()) {
-        'ETUDIANT' => etudiant,
-        'PROFESSEUR' => professeur,
-        _ => generique,
-      };
+    'ETUDIANT' => etudiant,
+    'PROFESSEUR' => professeur,
+    _ => generique,
+  };
 
   /// Chemin d'accueil du rôle : c'est là que le portail s'ouvre, et là où le
   /// bouton retour ramène.
   static String accueil(String role) => switch (role.toUpperCase()) {
-        'ETUDIANT' => '/etudiant/dashboard',
-        'PROFESSEUR' => '/professeur/dashboard',
-        _ => '/accueil',
-      };
+    'ETUDIANT' => '/etudiant/dashboard',
+    'PROFESSEUR' => '/professeur/dashboard',
+    _ => '/accueil',
+  };
 
   /// Menu de repli des rôles sans portail mobile : les seules destinations
   /// que tout compte peut ouvrir.
@@ -156,7 +141,6 @@ class MenuPortail {
         chemin: '/accueil',
         libelle: 'Accueil',
         icone: Icons.home_rounded,
-        couleur: _bleu,
         construire: (_) => const AccueilGeneriqueScreen(),
       ),
     ),
@@ -164,9 +148,8 @@ class MenuPortail {
     EntreeSimple(
       Destination(
         chemin: '/etudiant/resultats',
-        libelle: 'Notes',
+        libelle: 'Mes résultats',
         icone: Icons.bar_chart_rounded,
-        couleur: _bleu,
         construire: (_) => const NotesScreen(),
       ),
     ),
@@ -175,7 +158,6 @@ class MenuPortail {
         chemin: '/etudiant/profil',
         libelle: 'Mon profil',
         icone: Icons.person_rounded,
-        couleur: _bleu,
         construire: (_) => const EtudiantProfilScreen(),
       ),
     ),
@@ -183,12 +165,12 @@ class MenuPortail {
 
   /// Toutes les destinations d'un rôle, modules aplatis.
   static List<Destination> toutes(String role) => [
-        for (final entree in pourRole(role))
-          switch (entree) {
-            EntreeSimple(:final destination) => [destination],
-            EntreeModule(:final module) => module.destinations,
-          },
-      ].expand((d) => d).toList();
+    for (final entree in pourRole(role))
+      switch (entree) {
+        EntreeSimple(:final destination) => [destination],
+        EntreeModule(:final module) => module.destinations,
+      },
+  ].expand((d) => d).toList();
 
   /// Destination correspondant à un chemin, quel que soit le rôle.
   ///
@@ -203,17 +185,6 @@ class MenuPortail {
       ...horsMenu,
     ]) {
       if (d.chemin == chemin) return d;
-    }
-    return null;
-  }
-
-  /// Module auquel appartient un chemin, s'il y en a un.
-  static ModuleMenu? moduleDe(String role, String chemin) {
-    for (final entree in pourRole(role)) {
-      if (entree is EntreeModule &&
-          entree.module.destinations.any((d) => d.chemin == chemin)) {
-        return entree.module;
-      }
     }
     return null;
   }
@@ -273,8 +244,6 @@ class MenuPortail {
                 ModuleMenu(
                   cle: module.cle,
                   libelle: module.libelle,
-                  icone: module.icone,
-                  couleur: module.couleur,
                   destinations: restantes,
                 ),
               ),
@@ -295,18 +264,20 @@ class MenuPortail {
   /// raccourcis, en haut de chaque page. Le proposer aux deux bouts de l'écran
   /// coûtait une place sur cinq pour n'ouvrir que la page déjà accessible d'un
   /// geste plus court.
-  static List<(Destination, String)> barreBasse(String role) =>
+  static List<(Destination, String, String)> barreBasse(String role) =>
       switch (role.toUpperCase()) {
         'ETUDIANT' => [
-            (_etudiantDashboard, '/etudiant/dashboard'),
-            (_etudiantMarquerPresence, '/etudiant/presences'),
-            (_etudiantFrais, '/etudiant/frais'),
-          ],
+          (_etudiantDashboard, '/etudiant/dashboard', 'Accueil'),
+          (_etudiantCours, '/etudiant/mes-cours', 'Cours'),
+          (_etudiantMarquerPresence, '/etudiant/presences', 'Présence'),
+          (_etudiantFrais, '/etudiant/frais', 'Finance'),
+        ],
         'PROFESSEUR' => [
-            (_profDashboard, '/professeur/dashboard'),
-            (_profSmartPresence, '/professeur/presences'),
-            (_profSaisieNotes, '/professeur/notes'),
-          ],
+          (_profDashboard, '/professeur/dashboard', 'Accueil'),
+          (_profCours, '/professeur/mes-cours', 'Cours'),
+          (_profSmartPresence, '/professeur/presences', 'Présence'),
+          (_profSaisieNotes, '/professeur/notes', 'Cotes'),
+        ],
         _ => const [],
       };
 
@@ -316,10 +287,9 @@ class MenuPortail {
 
   static final Destination _etudiantDashboard = Destination(
     chemin: '/etudiant/dashboard',
-    libelle: 'Tableau de bord',
+    libelle: 'Accueil',
     icone: Icons.home_rounded,
     iconeContour: Icons.home_outlined,
-    couleur: _bleu,
     construire: (_) => const EtudiantDashboardScreen(),
   );
 
@@ -328,7 +298,6 @@ class MenuPortail {
     libelle: 'Mes cours',
     icone: Icons.menu_book_rounded,
     iconeContour: Icons.menu_book_outlined,
-    couleur: _jaune,
     construire: (_) => const CoursListScreen(),
   );
 
@@ -343,7 +312,6 @@ class MenuPortail {
     libelle: 'Supports de cours',
     icone: Icons.attach_file_rounded,
     iconeContour: Icons.attach_file_outlined,
-    couleur: _bleu,
     construire: (_) => const SupportsEtudiantScreen(),
   );
 
@@ -352,7 +320,6 @@ class MenuPortail {
     libelle: 'Mes paiements',
     icone: Icons.credit_card_rounded,
     iconeContour: Icons.credit_card_outlined,
-    couleur: _violet,
     construire: (_) => const PaiementsScreen(),
   );
 
@@ -361,48 +328,37 @@ class MenuPortail {
     libelle: 'Marquer ma présence',
     icone: Icons.how_to_reg_rounded,
     iconeContour: Icons.how_to_reg_outlined,
-    couleur: _vert,
     construire: (_) => const EtudiantSmartPresenceScreen(),
   );
 
   static final List<EntreeMenu> etudiant = [
     EntreeSimple(_etudiantDashboard),
-    EntreeSimple(_etudiantCours),
-    EntreeSimple(_etudiantSupports),
-    EntreeSimple(
-      Destination(
-        chemin: '/etudiant/horaire',
-        libelle: 'Mon horaire',
-        icone: Icons.calendar_month_rounded,
-        iconeContour: Icons.calendar_month_outlined,
-        couleur: _bleu,
-        construire: (_) => const HoraireScreen(),
-      ),
-    ),
     EntreeModule(
       ModuleMenu(
-        cle: 'smart-presence',
-        libelle: 'Smart Presence',
-        icone: Icons.fingerprint_rounded,
-        couleur: _violet,
+        cle: 'etudes',
+        libelle: 'Études',
         destinations: [
+          _etudiantCours,
+          _etudiantSupports,
+          Destination(
+            chemin: '/etudiant/horaire',
+            libelle: 'Mon horaire',
+            icone: Icons.calendar_month_rounded,
+            iconeContour: Icons.calendar_month_outlined,
+            construire: (_) => const HoraireScreen(),
+          ),
+          Destination(
+            chemin: '/etudiant/evaluations',
+            libelle: 'Mes examens',
+            icone: Icons.assignment_rounded,
+            construire: (_) => const HoraireScreen(ongletInitial: 1),
+          ),
           Destination(
             chemin: '/etudiant/presences',
-            libelle: 'Mes présences',
+            libelle: 'Présences',
             icone: Icons.fact_check_rounded,
-            couleur: _vert,
             construire: (_) => const PresencesEtudiantScreen(),
           ),
-          // Scanner et marquer ouvrent le même écran : le web les sépare, mais
-          // le geste mobile est un seul parcours — la caméra s'y ouvre déjà.
-          Destination(
-            chemin: '/etudiant/presences/scanner',
-            libelle: 'Scanner QR',
-            icone: Icons.qr_code_scanner_rounded,
-            couleur: _bleu,
-            construire: (_) => const EtudiantSmartPresenceScreen(),
-          ),
-          _etudiantMarquerPresence,
         ],
       ),
     ),
@@ -410,36 +366,56 @@ class MenuPortail {
       ModuleMenu(
         cle: 'resultats',
         libelle: 'Résultats',
-        icone: Icons.bar_chart_rounded,
-        couleur: _bleu,
         destinations: [
           Destination(
             chemin: '/etudiant/resultats',
             libelle: 'Mes résultats',
             icone: Icons.bar_chart_rounded,
-            couleur: _bleu,
             construire: (_) => const NotesScreen(),
           ),
           Destination(
             chemin: '/etudiant/bulletins',
-            libelle: 'Mes relevés de cotes',
+            libelle: 'Relevés de cotes',
             icone: Icons.description_rounded,
-            couleur: _rouge,
             construire: (_) => const BulletinsScreen(),
           ),
           Destination(
             chemin: '/etudiant/parcours',
             libelle: 'Mon parcours',
             icone: Icons.route_rounded,
-            couleur: _ambre,
             construire: (_) => const ParcoursScreen(),
           ),
           Destination(
             chemin: '/etudiant/recours',
             libelle: 'Recours',
             icone: Icons.gavel_rounded,
-            couleur: _violet,
             construire: (_) => const RecoursScreen(),
+          ),
+        ],
+      ),
+    ),
+    EntreeModule(
+      ModuleMenu(
+        cle: 'travaux',
+        libelle: 'Encadrement',
+        destinations: [
+          Destination(
+            chemin: '/etudiant/travaux',
+            libelle: 'Travaux et devoirs',
+            icone: Icons.assignment_rounded,
+            construire: (_) => const TravauxScreen(),
+          ),
+          Destination(
+            chemin: '/etudiant/tfc',
+            libelle: 'Projet tutoré, mémoire ou thèse',
+            icone: Icons.menu_book_rounded,
+            construire: (_) => const TfcEtudiantScreen(),
+          ),
+          Destination(
+            chemin: '/etudiant/stages',
+            libelle: 'Mes stages',
+            icone: Icons.business_center_rounded,
+            construire: (_) => const StagesEtudiantScreen(),
           ),
         ],
       ),
@@ -448,22 +424,18 @@ class MenuPortail {
       ModuleMenu(
         cle: 'finances',
         libelle: 'Finances',
-        icone: Icons.credit_card_rounded,
-        couleur: _violet,
         destinations: [
           _etudiantFrais,
           Destination(
             chemin: '/etudiant/remboursement',
-            libelle: 'Demander un remboursement',
+            libelle: 'Mes remboursements',
             icone: Icons.replay_rounded,
-            couleur: _rose,
             construire: (_) => const RemboursementScreen(),
           ),
           Destination(
             chemin: '/etudiant/dossier-social',
-            libelle: 'Dossier social & bourse',
+            libelle: 'Dossier social et bourses',
             icone: Icons.volunteer_activism_rounded,
-            couleur: _vert,
             construire: (_) => const DossierSocialScreen(),
           ),
         ],
@@ -473,21 +445,17 @@ class MenuPortail {
       ModuleMenu(
         cle: 'demandes-academiques',
         libelle: 'Démarches',
-        icone: Icons.description_rounded,
-        couleur: _rose,
         destinations: [
           Destination(
-            chemin: '/etudiant/transfert',
-            libelle: 'Transfert',
-            icone: Icons.swap_horiz_rounded,
-            couleur: _ambre,
-            construire: (_) => const TransfertScreen(),
+            chemin: '/etudiant/reinscription',
+            libelle: 'Réinscription',
+            icone: Icons.autorenew_rounded,
+            construire: (_) => const ReinscriptionScreen(),
           ),
           Destination(
             chemin: '/etudiant/demande-changement-filiere',
             libelle: 'Changement de filière',
             icone: Icons.school_rounded,
-            couleur: _bleu,
             construire: (_) =>
                 const NouvelleDemandeScreen(type: 'CHANGEMENT_FILIERE'),
           ),
@@ -495,158 +463,70 @@ class MenuPortail {
             chemin: '/etudiant/demande-changement-vacation',
             libelle: 'Changement de vacation',
             icone: Icons.schedule_rounded,
-            couleur: _bleu,
             construire: (_) =>
                 const NouvelleDemandeScreen(type: 'CHANGEMENT_VACATION'),
           ),
           Destination(
-            chemin: '/etudiant/demandes-academiques',
-            libelle: 'Suivi',
-            icone: Icons.fact_check_rounded,
-            couleur: _vert,
-            construire: (_) => const MesDemandesScreen(),
+            chemin: '/etudiant/transfert',
+            libelle: 'Transfert',
+            icone: Icons.swap_horiz_rounded,
+            construire: (_) => const TransfertScreen(),
           ),
           Destination(
             chemin: '/etudiant/attestations',
-            libelle: 'Attestations',
+            libelle: 'Attestations et documents',
             icone: Icons.note_alt_rounded,
-            couleur: _bleu,
             construire: (_) => const AttestationsScreen(),
           ),
           Destination(
-            chemin: '/etudiant/equivalences-diplomes',
-            libelle: 'Équivalences',
-            icone: Icons.workspace_premium_rounded,
-            couleur: _jaune,
-            construire: (_) => const EquivalencesScreen(),
-          ),
-          // Absente du menu web — sa page y existe pourtant, atteignable par
-          // la seule URL. Elle est de la même nature que les autres démarches
-          // et trouve sa place ici.
-          Destination(
-            chemin: '/etudiant/reinscription',
-            libelle: 'Réinscription',
-            icone: Icons.autorenew_rounded,
-            couleur: _vert,
-            construire: (_) => const ReinscriptionScreen(),
+            chemin: '/etudiant/demandes-academiques',
+            libelle: 'Suivi de mes demandes',
+            icone: Icons.fact_check_rounded,
+            construire: (_) => const MesDemandesScreen(),
           ),
         ],
       ),
     ),
     EntreeModule(
       ModuleMenu(
-        cle: 'travaux',
-        libelle: 'Mes travaux',
-        icone: Icons.assignment_rounded,
-        couleur: _ambre,
+        cle: 'mon-espace',
+        libelle: 'Mon espace',
         destinations: [
           Destination(
-            chemin: '/etudiant/travaux',
-            libelle: 'Travaux et devoirs',
-            icone: Icons.assignment_rounded,
-            couleur: _ambre,
-            construire: (_) => const TravauxScreen(),
+            chemin: '/etudiant/bibliotheque',
+            libelle: 'Bibliothèque',
+            icone: Icons.local_library_rounded,
+            construire: (_) => const BibliothequeScreen(),
           ),
           Destination(
-            chemin: '/etudiant/tfc',
-            libelle: 'Fin de cycle (TFC/PT)',
-            icone: Icons.menu_book_rounded,
-            couleur: _violet,
-            construire: (_) => const TfcEtudiantScreen(),
+            chemin: '/etudiant/messagerie',
+            libelle: 'Messagerie',
+            icone: Icons.mail_rounded,
+            iconeContour: Icons.mail_outline_rounded,
+            construire: (_) => const MessagerieScreen(),
           ),
-          Destination(
-            chemin: '/etudiant/stages',
-            libelle: 'Mon stage',
-            icone: Icons.business_center_rounded,
-            couleur: _vert,
-            construire: (_) => const StagesEtudiantScreen(),
-          ),
-          Destination(
-            chemin: '/etudiant/evaluations',
-            libelle: 'Évaluer mes cours',
-            icone: Icons.star_rounded,
-            couleur: _jaune,
-            construire: (_) => const EvaluationEnseignantsScreen(),
-          ),
-        ],
-      ),
-    ),
-    EntreeModule(
-      ModuleMenu(
-        cle: 'campus',
-        libelle: 'Campus',
-        icone: Icons.groups_rounded,
-        couleur: _vert,
-        destinations: [
-          Destination(
-            chemin: '/etudiant/vie-universitaire',
-            libelle: 'Vie universitaire',
-            icone: Icons.groups_rounded,
-            couleur: _vert,
-            construire: (_) => const VieUniversitaireScreen(),
-          ),
-          Destination(
-            chemin: '/etudiant/emploi',
-            libelle: 'Jobs universitaires',
-            icone: Icons.work_rounded,
-            couleur: _ambre,
-            construire: (_) => const JobsUniversitairesScreen(),
-          ),
-        ],
-      ),
-    ),
-    EntreeSimple(
-      Destination(
-        chemin: '/etudiant/bibliotheque',
-        libelle: 'Bibliothèque',
-        icone: Icons.local_library_rounded,
-        couleur: _jaune,
-        construire: (_) => const BibliothequeScreen(),
-      ),
-    ),
-    EntreeSimple(
-      Destination(
-        chemin: '/etudiant/messagerie',
-        libelle: 'Messagerie',
-        icone: Icons.mail_rounded,
-        iconeContour: Icons.mail_outline_rounded,
-        couleur: _bleu,
-        construire: (_) => const MessagerieScreen(),
-      ),
-    ),
-    EntreeModule(
-      ModuleMenu(
-        cle: 'mon-compte',
-        libelle: 'Mon compte',
-        icone: Icons.person_rounded,
-        couleur: _bleu,
-        destinations: [
           Destination(
             chemin: '/etudiant/profil',
             libelle: 'Mon profil',
             icone: Icons.person_rounded,
-            couleur: _bleu,
             construire: (_) => const EtudiantProfilScreen(),
           ),
           Destination(
             chemin: '/etudiant/profil/documents',
-            libelle: 'Mes documents',
+            libelle: 'Pièces déposées',
             icone: Icons.folder_rounded,
-            couleur: _jaune,
             construire: (_) => const MesDocumentsScreen(),
           ),
           Destination(
             chemin: '/etudiant/carte',
             libelle: 'Ma carte',
             icone: Icons.badge_rounded,
-            couleur: _violet,
             construire: (_) => const CarteEtudiantScreen(),
           ),
           Destination(
             chemin: '/etudiant/parametres',
             libelle: 'Paramètres',
             icone: Icons.settings_rounded,
-            couleur: _gris,
             construire: (_) => const ParametresEtudiantScreen(),
           ),
         ],
@@ -660,17 +540,17 @@ class MenuPortail {
 
   static final Destination _profDashboard = Destination(
     chemin: '/professeur/dashboard',
-    libelle: 'Tableau de bord',
+    libelle: 'Accueil',
     icone: Icons.home_rounded,
     iconeContour: Icons.home_outlined,
-    couleur: _bleu,
     // Le tableau de bord enseignant a besoin de l'utilisateur : il le prend au
     // shell, qui le porte déjà, et retombe sur `AuthProvider`. Le `user!` de
     // départ faisait planter tout le portail (« Null check operator used on a
     // null value ») dès que la destination était construite avant que la
     // session ne soit posée dans le provider.
     construire: (context) {
-      final user = PortailScope.utilisateur(context) ??
+      final user =
+          PortailScope.utilisateur(context) ??
           context.read<AuthProvider>().user;
       if (user == null) return const AccueilGeneriqueScreen();
       return ProfesseurDashboardScreen(user: user);
@@ -682,7 +562,6 @@ class MenuPortail {
     libelle: 'Mes cours',
     icone: Icons.menu_book_rounded,
     iconeContour: Icons.menu_book_outlined,
-    couleur: _jaune,
     construire: (_) => const MesCoursProfesseurScreen(),
   );
 
@@ -691,7 +570,6 @@ class MenuPortail {
     libelle: 'Smart Présence',
     icone: Icons.fingerprint_rounded,
     iconeContour: Icons.fingerprint_outlined,
-    couleur: _violet,
     construire: (_) => const SmartPresenceProfesseurScreen(),
   );
 
@@ -700,7 +578,6 @@ class MenuPortail {
     libelle: 'Fiche de cotes',
     icone: Icons.edit_note_rounded,
     iconeContour: Icons.edit_note_outlined,
-    couleur: _ambre,
     construire: (_) => const SaisieNotesScreen(),
   );
 
@@ -709,9 +586,7 @@ class MenuPortail {
     EntreeModule(
       ModuleMenu(
         cle: 'prof-cours',
-        libelle: 'Mes cours',
-        icone: Icons.menu_book_rounded,
-        couleur: _jaune,
+        libelle: 'Enseignement',
         destinations: [
           _profCours,
           // Publier un sujet, joindre ses consignes, relever et corriger les
@@ -723,21 +598,18 @@ class MenuPortail {
             libelle: 'Travaux et devoirs',
             icone: Icons.assignment_rounded,
             iconeContour: Icons.assignment_outlined,
-            couleur: _vert,
             construire: (_) => const TravauxProfesseurScreen(),
           ),
           Destination(
             chemin: '/professeur/mes-cours/supports',
             libelle: 'Syllabus',
             icone: Icons.folder_rounded,
-            couleur: _bleu,
             construire: (_) => const SupportsCoursScreen(),
           ),
           Destination(
             chemin: '/professeur/charge-horaire',
             libelle: 'Ma charge horaire',
             icone: Icons.timelapse_rounded,
-            couleur: _ambre,
             construire: (_) => const MaChargeHoraireScreen(),
           ),
           Destination(
@@ -745,14 +617,12 @@ class MenuPortail {
             libelle: 'Horaire',
             icone: Icons.calendar_month_rounded,
             iconeContour: Icons.calendar_month_outlined,
-            couleur: _bleu,
             construire: (_) => const PlanningCoursScreen(),
           ),
           Destination(
             chemin: '/professeur/mes-etudiants',
             libelle: 'Mes étudiants',
             icone: Icons.school_rounded,
-            couleur: _vert,
             construire: (_) => const MesEtudiantsScreen(),
           ),
           // Confier ses cours pendant une absence, sans prêter son compte.
@@ -761,39 +631,33 @@ class MenuPortail {
             libelle: 'Suppléance',
             icone: Icons.people_alt_rounded,
             iconeContour: Icons.people_alt_outlined,
-            couleur: _violet,
             construire: (_) => const DelegationsScreen(),
           ),
-        ],
+          ],
       ),
     ),
     EntreeModule(
       ModuleMenu(
         cle: 'prof-presences',
         libelle: 'Présences',
-        icone: Icons.fingerprint_rounded,
-        couleur: _violet,
         destinations: [
           _profSmartPresence,
           Destination(
             chemin: '/professeur/presences/saisie',
             libelle: 'Saisie manuelle',
             icone: Icons.fact_check_rounded,
-            couleur: _vert,
             construire: (_) => const SaisiePresencesScreen(),
           ),
           Destination(
             chemin: '/professeur/presences/historique',
             libelle: 'Historique',
             icone: Icons.history_rounded,
-            couleur: _gris,
             construire: (_) => const HistoriquePresencesScreen(),
           ),
           Destination(
             chemin: '/professeur/presences/statistiques',
             libelle: 'Statistiques',
             icone: Icons.pie_chart_rounded,
-            couleur: _ambre,
             construire: (_) =>
                 const HistoriquePresencesScreen(statistiques: true),
           ),
@@ -804,30 +668,31 @@ class MenuPortail {
       ModuleMenu(
         cle: 'prof-notes',
         libelle: 'Cotes',
-        icone: Icons.edit_note_rounded,
-        couleur: _ambre,
         destinations: [
           _profSaisieNotes,
           Destination(
             chemin: '/professeur/notes/import',
             libelle: 'Importer des cotes',
             icone: Icons.upload_file_rounded,
-            couleur: _bleu,
             construire: (_) => const ImportNotesScreen(),
           ),
           Destination(
             chemin: '/professeur/notes/export',
             libelle: 'Exporter les cotes',
             icone: Icons.download_rounded,
-            couleur: _bleu,
             construire: (_) => const ExportNotesScreen(),
           ),
           Destination(
             chemin: '/professeur/notes/historique',
             libelle: 'Historique des cotes',
             icone: Icons.history_rounded,
-            couleur: _gris,
             construire: (_) => const HistoriqueNotesScreen(),
+          ),
+          Destination(
+            chemin: '/professeur/deliberation',
+            libelle: 'Suivi de mes cotes',
+            icone: Icons.balance_rounded,
+            construire: (_) => const DeliberationProfesseurScreen(),
           ),
         ],
       ),
@@ -836,35 +701,29 @@ class MenuPortail {
       ModuleMenu(
         cle: 'prof-evaluations',
         libelle: 'Évaluations',
-        icone: Icons.assignment_rounded,
-        couleur: _rose,
         destinations: [
           Destination(
             chemin: '/professeur/evaluations/interrogations',
             libelle: 'Interrogations',
             icone: Icons.edit_rounded,
-            couleur: _rose,
             construire: (_) => const InterrogationsScreen(),
           ),
           Destination(
             chemin: '/professeur/evaluations/tp-td',
             libelle: 'TP / TD',
             icone: Icons.science_rounded,
-            couleur: _vert,
             construire: (_) => const TravauxPratiquesScreen(),
           ),
           Destination(
             chemin: '/professeur/evaluations/examens',
             libelle: 'Examens programmés',
             icone: Icons.assignment_turned_in_rounded,
-            couleur: _rouge,
             construire: (_) => const ExamensScreen(),
           ),
           Destination(
             chemin: '/professeur/evaluations/baremes',
             libelle: 'Pondération des cotes',
             icone: Icons.balance_rounded,
-            couleur: _violet,
             construire: (_) => const BaremesScreen(),
           ),
         ],
@@ -874,96 +733,73 @@ class MenuPortail {
       ModuleMenu(
         cle: 'prof-encadrement',
         libelle: 'Direction des travaux',
-        icone: Icons.supervisor_account_rounded,
-        couleur: _vert,
         destinations: [
           Destination(
             chemin: '/professeur/tfc/sujets',
             libelle: 'Sujets de fin de cycle',
             icone: Icons.lightbulb_rounded,
-            couleur: _jaune,
             construire: (_) => const SujetsTfcScreen(),
           ),
           Destination(
             chemin: '/professeur/tfc/encadrements',
             libelle: 'Travaux dirigés',
             icone: Icons.supervisor_account_rounded,
-            couleur: _vert,
             construire: (_) => const EncadrementsScreen(),
           ),
           Destination(
             chemin: '/professeur/tfc/suivi',
             libelle: 'Avancement des travaux',
             icone: Icons.trending_up_rounded,
-            couleur: _bleu,
             construire: (_) => const SuiviTfcScreen(),
           ),
           Destination(
             chemin: '/professeur/stages/validation',
             libelle: 'Stages à valider',
             icone: Icons.fact_check_rounded,
-            couleur: _ambre,
             construire: (_) => const StagesValidationScreen(),
           ),
           Destination(
             chemin: '/professeur/stages/suivi',
             libelle: 'Suivi des stages',
             icone: Icons.route_rounded,
-            couleur: _bleu,
             construire: (_) => const StagesSuiviScreen(),
           ),
           Destination(
             chemin: '/professeur/stages/rapports',
             libelle: 'Rapports de stage',
             icone: Icons.description_rounded,
-            couleur: _violet,
             construire: (_) => const RapportsStagesScreen(),
           ),
         ],
-      ),
-    ),
-    EntreeSimple(
-      Destination(
-        chemin: '/professeur/deliberation',
-        libelle: 'Suivi de mes cotes',
-        icone: Icons.balance_rounded,
-        couleur: _violet,
-        construire: (_) => const DeliberationProfesseurScreen(),
       ),
     ),
     EntreeModule(
       ModuleMenu(
         cle: 'prof-recherche',
         libelle: 'Recherche',
-        icone: Icons.science_rounded,
-        couleur: _bleu,
         destinations: [
           Destination(
             chemin: '/professeur/recherche/publications',
             libelle: 'Publications',
             icone: Icons.article_rounded,
-            couleur: _bleu,
             construire: (_) => const PublicationsScreen(),
           ),
           Destination(
             chemin: '/professeur/recherche/projets',
             libelle: 'Projets',
             icone: Icons.science_rounded,
-            couleur: _vert,
             construire: (_) => const ProjetsRechercheScreen(),
           ),
           Destination(
             chemin: '/professeur/recherche/conferences',
             libelle: 'Conférences',
             icone: Icons.campaign_rounded,
-            couleur: _violet,
             construire: (_) => const ConferencesScreen(),
           ),
           Destination(
             chemin: '/professeur/recherche/laboratoires',
             libelle: 'Laboratoires',
             icone: Icons.biotech_rounded,
-            couleur: _ambre,
             construire: (_) => const LaboratoiresScreen(),
           ),
         ],
@@ -973,14 +809,11 @@ class MenuPortail {
       ModuleMenu(
         cle: 'prof-rapports',
         libelle: 'Rapports',
-        icone: Icons.bar_chart_rounded,
-        couleur: _ambre,
         destinations: [
           Destination(
             chemin: '/professeur/rapports/reussite',
             libelle: 'Réussite',
             icone: Icons.emoji_events_rounded,
-            couleur: _jaune,
             construire: (_) =>
                 const RapportProfesseurScreen(type: TypeRapport.reussite),
           ),
@@ -988,7 +821,6 @@ class MenuPortail {
             chemin: '/professeur/rapports/presences',
             libelle: 'Présences',
             icone: Icons.check_circle_rounded,
-            couleur: _vert,
             construire: (_) =>
                 const RapportProfesseurScreen(type: TypeRapport.presences),
           ),
@@ -996,68 +828,46 @@ class MenuPortail {
             chemin: '/professeur/rapports/notes',
             libelle: 'Résultats du cours',
             icone: Icons.bar_chart_rounded,
-            couleur: _bleu,
             construire: (_) =>
                 const RapportProfesseurScreen(type: TypeRapport.notes),
           ),
         ],
       ),
     ),
-    EntreeSimple(
-      Destination(
-        chemin: '/professeur/calendrier',
-        libelle: 'Calendrier',
-        icone: Icons.event_note_rounded,
-        couleur: _bleu,
-        construire: (_) => const CalendrierScreen(),
-      ),
-    ),
-    EntreeSimple(
-      Destination(
-        chemin: '/professeur/messagerie',
-        libelle: 'Messagerie',
-        icone: Icons.mail_rounded,
-        iconeContour: Icons.mail_outline_rounded,
-        couleur: _bleu,
-        construire: (_) => const MessagerieScreen(),
-      ),
-    ),
-    EntreeSimple(
-      Destination(
-        chemin: '/professeur/bibliotheque',
-        libelle: 'Bibliothèque',
-        icone: Icons.local_library_rounded,
-        couleur: _jaune,
-        construire: (_) => const BibliothequeScreen(),
-      ),
-    ),
+    EntreeModule(ModuleMenu(cle: 'prof-communication', libelle: 'Communication', destinations: [Destination(
+            chemin: '/professeur/calendrier',
+            libelle: 'Calendrier',
+            icone: Icons.event_note_rounded,
+            construire: (_) => const CalendrierScreen(),
+          ), Destination(
+            chemin: '/professeur/messagerie',
+            libelle: 'Messagerie',
+            icone: Icons.mail_rounded,
+            iconeContour: Icons.mail_outline_rounded,
+            construire: (_) => const MessagerieScreen(),
+          )])),
     EntreeModule(
       ModuleMenu(
         cle: 'prof-compte',
-        libelle: 'Mon compte',
-        icone: Icons.person_rounded,
-        couleur: _bleu,
+        libelle: 'Mon espace',
         destinations: [
+          Destination(
+            chemin: '/professeur/bibliotheque',
+            libelle: 'Bibliothèque',
+            icone: Icons.local_library_rounded,
+            construire: (_) => const BibliothequeScreen(),
+          ),
           Destination(
             chemin: '/professeur/parametres',
             libelle: 'Paramètres',
             icone: Icons.settings_rounded,
-            couleur: _gris,
             construire: (_) => const ParametresProfesseurScreen(),
           ),
           Destination(
             chemin: '/professeur/documents/contrats',
             libelle: 'Mes engagements',
             icone: Icons.assignment_ind_rounded,
-            couleur: _ambre,
             construire: (_) => const MesContratsScreen(),
-          ),
-          Destination(
-            chemin: '/professeur/mon-evaluation',
-            libelle: 'Mon évaluation',
-            icone: Icons.star_rounded,
-            couleur: _jaune,
-            construire: (_) => const MonEvaluationScreen(),
           ),
         ],
       ),
@@ -1076,15 +886,52 @@ class MenuPortail {
       chemin: '/notifications',
       libelle: 'Notifications',
       icone: Icons.notifications_rounded,
-      couleur: _ambre,
       construire: (_) => const NotificationsScreen(),
     ),
     Destination(
       chemin: '/etudiant/documents-officiels',
-      libelle: 'Documents officiels',
+      libelle: 'Documents délivrés',
       icone: Icons.verified_rounded,
-      couleur: _vert,
       construire: (_) => const DocumentsOfficielsScreen(),
+    ),
+    _etudiantMarquerPresence,
+    Destination(
+      chemin: '/etudiant/presences/scanner',
+      libelle: 'Scanner QR',
+      icone: Icons.qr_code_scanner_rounded,
+      construire: (_) => const EtudiantSmartPresenceScreen(),
+    ),
+    // Retirés des menus le 30/12/2026, écrans conservés : le serveur ne les
+    // fait pas vivre. Les remettre dans une section suffit à les rouvrir.
+    Destination(
+      chemin: '/etudiant/vie-universitaire',
+      libelle: 'Vie universitaire',
+      icone: Icons.groups_rounded,
+      construire: (_) => const VieUniversitaireScreen(),
+    ),
+    Destination(
+      chemin: '/etudiant/emploi',
+      libelle: 'Jobs universitaires',
+      icone: Icons.work_rounded,
+      construire: (_) => const JobsUniversitairesScreen(),
+    ),
+    Destination(
+      chemin: '/etudiant/equivalences-diplomes',
+      libelle: 'Équivalences',
+      icone: Icons.workspace_premium_rounded,
+      construire: (_) => const EquivalencesScreen(),
+    ),
+    Destination(
+      chemin: '/etudiant/evaluer-mes-cours',
+      libelle: 'Évaluer mes cours',
+      icone: Icons.star_rounded,
+      construire: (_) => const EvaluationEnseignantsScreen(),
+    ),
+    Destination(
+      chemin: '/professeur/mon-evaluation',
+      libelle: 'Mon évaluation',
+      icone: Icons.star_rounded,
+      construire: (_) => const MonEvaluationScreen(),
     ),
   ];
 }

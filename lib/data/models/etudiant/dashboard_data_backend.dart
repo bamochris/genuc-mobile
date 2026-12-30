@@ -1,3 +1,5 @@
+import '../../../core/utils/formatters.dart';
+
 /// Modèle de données pour le dashboard étudiant
 /// Correspond exactement à EtudiantDashboardDto du backend GENUC
 class DashboardData {
@@ -126,6 +128,15 @@ class DashboardData {
               .toList(),
     );
   }
+
+  String get libelleVacation => switch (typeVacation) {
+        'SOIR' => 'Soir',
+        'JOUR' => 'Jour',
+        _ => vacationNom ?? '',
+      };
+
+  /// « L2 Informatique, Soir » : jamais la promotion sans sa vacation.
+  String get classe => classeTexte(promotion, filiere, libelleVacation);
 
   bool get hasDebts => soldeAPayer > 0;
   bool get isReussi => !resultatsRetenus && moyenneGenerale >= 10;

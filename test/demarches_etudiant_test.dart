@@ -50,6 +50,15 @@ class _Serveur implements HttpClientAdapter {
           {'id': 7, 'libelle': '2025-2026', 'active': false},
           {'id': 8, 'libelle': '2026-2027', 'active': true},
         ],
+      '/api/etudiant/portal/1/reinscription' => {
+          'etat': 'A_PAYER',
+          'promotion': 'L2',
+          'filiere': 'Droit',
+          'annee': '2026-2027',
+          'frais': [
+            {'libelle': 'Inscription', 'montant': 50, 'reste': 30},
+          ],
+        },
       '/api/documents/inscription/1' => [
           for (final t in ['PHOTO_IDENTITE', 'DIPLOME_ETAT', 'ACTE_NAISSANCE'])
             {'type': t, 'valide': true},
@@ -89,7 +98,6 @@ Future<_Serveur> _monter(WidgetTester tester, Widget ecran) async {
       chemin: '/test',
       libelle: 'Test',
       icone: Icons.edit,
-      couleur: Colors.blue,
       construire: (_) => ecran,
     ),
     'ETUDIANT',
@@ -131,21 +139,12 @@ void main() {
     expect(serveur.demande?['inscriptionId'], '1');
   });
 
-  testWidgets('réinscription : une demande refusée ne bloque pas, la vacation '
-      'part sous le nom que lit le serveur', (tester) async {
-    final serveur = await _monter(tester, const ReinscriptionScreen());
+  testWidgets('réinscription : passage au paiement du frais, aucun formulaire',
+      (tester) async {
+    await _monter(tester, const ReinscriptionScreen());
 
-    await tester.scrollUntilVisible(find.text('Envoyer ma demande'), 200,
-        scrollable: find.byType(Scrollable).first);
-    await _toucher(tester, find.text('Vacation souhaitée *').last);
-    expect(find.text('Soir ancienne'), findsNothing);
-    await tester.tap(find.text('Soir').last);
-    await _patienter(tester);
-    await _toucher(tester, find.text('Envoyer ma demande'));
-
-    expect(serveur.demande?['vacationSouhaiteeId'], '42');
-    expect(serveur.demande?['etudiantId'], '70');
-    expect(serveur.demande?['inscriptionId'], '1');
-    expect(serveur.demande?['motif'], contains('2026-2027'));
+    expect(find.textContaining('Vous passez en'), findsOneWidget);
+    expect(find.text('Payer mon frais d\'inscription'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
   });
 }

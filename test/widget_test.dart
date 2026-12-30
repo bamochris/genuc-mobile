@@ -20,11 +20,11 @@ class _FakeAuthRepository implements AuthRepository {
       const LoginSuccess(User(email: 'test@genuc.cd'));
 
   @override
-  Future<User> verifyMfaAndLogin({
+  Future<LoginResult> verifyMfaAndLogin({
     required String mfaChallengeToken,
     required String code,
   }) async =>
-      const User(email: 'test@genuc.cd');
+      const LoginSuccess(User(email: 'test@genuc.cd'));
 
   @override
   Future<void> logout() async {}
@@ -39,14 +39,19 @@ class _FakeAuthRepository implements AuthRepository {
   }) async {}
 
   @override
-  Future<bool> statut2fa() async => false;
+  Future<Statut2fa> statut2fa() async =>
+      (active: false, obligatoire: false);
 
   @override
   Future<TwoFactorSetup> demarrerActivation2fa() async =>
       const TwoFactorSetup(secret: 'SECRET', otpAuthUrl: 'otpauth://totp/GENUC');
 
   @override
-  Future<void> confirmerActivation2fa(String code) async {}
+  Future<String> confirmerActivation2fa(String code) async => '';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
 
   @override
   Future<void> desactiver2fa(String code) async {}

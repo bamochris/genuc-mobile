@@ -70,7 +70,6 @@ Destination _ecran(Widget ecran) => Destination(
       chemin: '/test',
       libelle: 'Test',
       icone: Icons.edit,
-      couleur: Colors.blue,
       construire: (_) => ecran,
     );
 

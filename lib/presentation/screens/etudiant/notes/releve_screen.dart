@@ -111,12 +111,8 @@ class _EnTete extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primary, AppTheme.primaryDark],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(16),
+        color: AppTheme.primary,
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,7 +183,7 @@ class _EnTeteStat extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 11),
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 14),
         ),
         const SizedBox(height: 2),
         Text(
@@ -195,7 +191,7 @@ class _EnTeteStat extends StatelessWidget {
           style: const TextStyle(
             color: Colors.white,
             fontSize: 18,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],
@@ -226,10 +222,10 @@ class _LigneNote extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w600),
               ),
               Text(
-                '${note.coursCode} • ${note.credits} crédits',
+                '${note.coursCode}, ${note.credits} crédits',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppTheme.textSecondaryOf(context),
-                      fontSize: 11,
+                      fontSize: 14,
                     ),
               ),
             ],
@@ -243,13 +239,13 @@ class _LigneNote extends StatelessWidget {
               note.noteAffichee,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: couleur,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
             ),
-            if (note.mention != null && note.mention != '—')
+            if (note.mention != null && note.mention != '–')
               Text(
                 libelleMention(note.mention),
-                style: TextStyle(color: couleur, fontSize: 10),
+                style: TextStyle(color: couleur, fontSize: 14),
               ),
           ],
         ),

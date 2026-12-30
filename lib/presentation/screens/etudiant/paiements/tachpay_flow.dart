@@ -146,7 +146,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
         ],
       ),
       body: _chargement
-          ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
+          ? const Center(child: CircularProgressIndicator())
           : _erreur != null
               ? _VueErreur(message: _erreur!, onReessayer: _charger)
               : _contenu(),
@@ -180,7 +180,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
               child: Text(
                 ctx.nomComplet.isNotEmpty ? ctx.nomComplet[0].toUpperCase() : '?',
                 style: TextStyle(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     fontSize: 18,
                     color: estSombre
                         ? const Color(0xFFFFB74D)
@@ -191,14 +191,14 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(ctx.nomComplet, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: textePrincipal)),
               const SizedBox(height: 2),
-              Text('${ctx.matricule} · ${ctx.universiteNom}',
-                  style: TextStyle(fontSize: 12, color: texteSecondaire)),
+              Text('${ctx.matricule}, ${ctx.universiteNom}',
+                  style: TextStyle(fontSize: 14, color: texteSecondaire)),
             ])),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('Total dû', style: TextStyle(fontSize: 11, color: texteSecondaire)),
+              Text('Total dû', style: TextStyle(fontSize: 14, color: texteSecondaire)),
               Text(formatMontant(ctx.total),
                   style: TextStyle(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       fontSize: 15,
                       // Dark : orange clair (lisibilité + repère « à payer ») ;
                       // clair : bleu TachPay conservé.
@@ -215,14 +215,14 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
             children: [
               Padding(padding: EdgeInsets.only(left: 4, bottom: 8),
                 child: Text('Sélectionnez les frais à payer',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: textePrincipal))),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: textePrincipal))),
               ...ctx.frais.map((f) => _carteFrais(f, fondCarte, textePrincipal, texteSecondaire, bordureCarte)),
 
               if (ctx.frais.isEmpty)
                 Padding(padding: const EdgeInsets.symmetric(vertical: 18),
                   child: Text('Aucun frais réglable en ligne pour le moment.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: texteSecondaire))),
+                      style: TextStyle(fontSize: 14, color: texteSecondaire))),
 
               // Les dettes que le serveur écarte. Elles n'étaient tout
               // simplement pas affichées : neuf frais au tableau de bord, trois
@@ -243,10 +243,10 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
             ElevatedButton(
               onPressed: _coches.isEmpty ? null : _ouvrirPaiement,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
+                backgroundColor: AppTheme.bleuPlein(context),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 13),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
               ),
               child: const Text('Continuer', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
@@ -269,7 +269,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: fondCarte,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: bordureCarte),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -277,27 +277,27 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
           const Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFFB26A00)),
           const SizedBox(width: 8),
           Expanded(child: Text('${ctx.nonPayables.length} frais à régler à la caisse',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: textePrincipal))),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: textePrincipal))),
           Text(formatMontant(total),
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: texteSecondaire)),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: texteSecondaire)),
         ]),
         const SizedBox(height: 4),
         Text('Ces frais vous sont bien facturés, mais ne peuvent pas être payés '
              'depuis l’application. Présentez-vous à la caisse de votre établissement.',
-            style: TextStyle(fontSize: 12, height: 1.4, color: texteSecondaire)),
+            style: TextStyle(fontSize: 14, height: 1.4, color: texteSecondaire)),
         const SizedBox(height: 10),
         ...ctx.nonPayables.map((f) => Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(f.libelle,
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textePrincipal))),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: textePrincipal))),
               Text(formatMontant(f.reste),
-                  style: TextStyle(fontSize: 13, color: textePrincipal)),
+                  style: TextStyle(fontSize: 14, color: textePrincipal)),
             ]),
             Padding(padding: const EdgeInsets.only(top: 2),
               child: Text(f.motif,
-                  style: TextStyle(fontSize: 11.5, height: 1.35, color: const Color(0xFFB26A00)))),
+                  style: TextStyle(fontSize: 14, height: 1.35, color: const Color(0xFFB26A00)))),
           ]),
         )),
       ]),
@@ -315,7 +315,7 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: fondCarte,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(
               color: coche
                   ? (estSombre ? const Color(0xFF7FB2F0) : AppTheme.primary)
@@ -333,9 +333,9 @@ class _TachPayEcranFraisState extends State<TachPayEcranFrais> {
             if ((f.dateEcheance ?? '').isNotEmpty)
               Padding(padding: const EdgeInsets.only(top: 3),
                 child: Text('Échéance ${f.dateEcheance}',
-                    style: TextStyle(fontSize: 11.5, color: texteSecondaire))),
+                    style: TextStyle(fontSize: 14, color: texteSecondaire))),
           ])),
-          Text(formatMontant(f.reste), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: textePrincipal)),
+          Text(formatMontant(f.reste), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: textePrincipal)),
         ]),
       ),
     );
@@ -432,7 +432,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
       setState(() {
         _bonEnCours = false;
         _erreur = e.estModePilote
-            ? 'L’émission de bons n’est pas encore activée — bientôt disponible.'
+            ? 'L’émission de bons n’est pas encore activée : bientôt disponible.'
             : e.message;
       });
     } catch (e) {
@@ -494,7 +494,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
         // Toujours PENDING après ~60 s : le paiement vit côté opérateur,
         // on sort avec la référence pour ne pas bloquer l'utilisateur.
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Toujours en attente — vérifiez plus tard (réf. ${initie.reference})'),
+          content: Text('Toujours en attente : vérifiez plus tard (réf. ${initie.reference})'),
           duration: const Duration(seconds: 6)));
         Navigator.of(context).pop(initie.reference);
       }
@@ -507,7 +507,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
         // jusqu'ici aplati en « Requête invalide » par le contrôleur, ce qui
         // envoyait l'étudiant corriger une saisie correcte.
         _erreur = e.estModePilote
-            ? 'Les paiements en ligne ne sont pas encore activés — bientôt disponible.'
+            ? 'Les paiements en ligne ne sont pas encore activés : bientôt disponible.'
             : e.message;
         // Ce refus ne se corrige pas en retapant : il faut passer par la caisse.
         _refusDefinitif = widget.moyens.sansNumeroDEncaissement || e.estModePilote;
@@ -547,18 +547,18 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
           // Total
           Container(
             padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: AppTheme.primary, borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(color: AppTheme.primary, borderRadius: BorderRadius.circular(4)),
             child: Column(children: [
-              const Text('Total à payer', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              const Text('Total à payer', style: TextStyle(color: Colors.white70, fontSize: 14)),
               const SizedBox(height: 4),
               Text(formatMontant(widget.total),
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 28)),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 28)),
             ]),
           ),
 
           const SizedBox(height: 20),
           Text('OPÉRATEUR MOBILE MONEY',
-              style: TextStyle(fontSize: 11.5, letterSpacing: .5,
+              style: TextStyle(fontSize: 14, letterSpacing: .5,
                   color: estSombre ? Colors.grey.shade400 : Colors.grey, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
 
@@ -570,7 +570,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
 
           const SizedBox(height: 20),
           Text('NUMÉRO DE TÉLÉPHONE',
-              style: TextStyle(fontSize: 11.5, letterSpacing: .5,
+              style: TextStyle(fontSize: 14, letterSpacing: .5,
                   color: estSombre ? Colors.grey.shade400 : Colors.grey, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           TextField(
@@ -582,23 +582,23 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
               hintText: '+243 XX XXX XXXX',
               hintStyle: TextStyle(color: estSombre ? Colors.grey.shade500 : Colors.grey.shade400),
               fillColor: fondCarte, filled: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(4),
                   borderSide: BorderSide(color: bordureCarte)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(4),
                   borderSide: BorderSide(color: bordureCarte)),
             ),
           ),
           if ((widget.contexte.telephone ?? '').isNotEmpty)
             Padding(padding: const EdgeInsets.only(top: 6, left: 4),
               child: Text('Pré-rempli depuis votre profil',
-                  style: TextStyle(fontSize: 11,
+                  style: TextStyle(fontSize: 14,
                       color: estSombre ? Colors.grey.shade500 : Colors.grey.shade500))),
 
           if (_erreur != null)
             Container(margin: const EdgeInsets.only(top: 16), padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(4)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_erreur!, style: const TextStyle(color: Color(0xFFB71C1C), fontSize: 13)),
+                Text(_erreur!, style: const TextStyle(color: Color(0xFFB71C1C), fontSize: 14)),
                 // Un message d'erreur qui ne dit pas quoi faire se lit comme une
                 // panne de l'application. Ici la voie de règlement existe, elle
                 // passe seulement par le guichet.
@@ -606,9 +606,9 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
                   child: Text(
                       'Rien à corriger de votre côté : ce moyen de paiement s’ouvrira dès sa '
                       'mise en service par votre établissement. En attendant, obtenez un bon '
-                      'de caisse ci-dessous et réglez au guichet — votre reçu y sera '
+                      'de caisse ci-dessous et réglez au guichet : votre reçu y sera '
                       'enregistré de la même manière.',
-                      style: TextStyle(color: Color(0xFF8C2F26), fontSize: 12.5, height: 1.4))),
+                      style: TextStyle(color: Color(0xFF8C2F26), fontSize: 14, height: 1.4))),
               ])),
 
           const SizedBox(height: 24),
@@ -617,11 +617,11 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
               icon: _envoi ? const SizedBox(width: 18, height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.lock_outline),
               label: Text(_envoi ? 'Traitement…' : 'Confirmer et payer',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               onPressed: _envoi ? null : _confirmer,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary, foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                backgroundColor: AppTheme.bleuPlein(context), foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
             ),
           ),
           const SizedBox(height: 12),
@@ -640,20 +640,20 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
               onPressed: (_envoi || _bonEnCours) ? null : _obtenirBonDeCaisse,
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.primary,
-                side: const BorderSide(color: AppTheme.primary, width: 1.5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                foregroundColor: AppTheme.accentLisible(context, AppTheme.primary),
+                side: BorderSide(color: AppTheme.accentLisible(context, AppTheme.primary), width: 1.5),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
             ),
           ),
           Padding(padding: const EdgeInsets.only(top: 6),
             child: Text('Un titre à présenter au guichet pour régler en espèces.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11.5,
+                style: TextStyle(fontSize: 14,
                     color: estSombre ? Colors.grey.shade400 : Colors.grey.shade600))),
 
           const SizedBox(height: 14),
           Center(child: Text('Paiement sécurisé par TachPay',
-              style: TextStyle(fontSize: 11.5,
+              style: TextStyle(fontSize: 14,
                   color: estSombre ? Colors.grey.shade400 : Colors.grey))),
         ]),
       ),
@@ -669,7 +669,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: estSombre ? const Color(0xFF3A2E12) : const Color(0xFFFFF6E5),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: const Color(0xFFE0A100).withValues(alpha: .45)),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -679,7 +679,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
           'Votre établissement n’a pas encore publié son compte d’encaissement. '
           'Vous pouvez poursuivre : la demande sera vérifiée à la confirmation.',
           style: TextStyle(
-              fontSize: 12.5, height: 1.4,
+              fontSize: 14, height: 1.4,
               color: estSombre ? const Color(0xFFF0D9A8) : const Color(0xFF7A4B00)),
         )),
       ]),
@@ -694,7 +694,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: estSombre ? const Color(0xFF3A2E12) : const Color(0xFFFFF6E5),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         border: Border.all(color: const Color(0xFFE0A100).withValues(alpha: .45)),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -705,7 +705,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
           'les opérateurs s’ouvriront dès l’activation de ses contrats. En attendant, '
           'obtenez un bon de caisse et réglez au guichet.',
           style: TextStyle(
-              fontSize: 12.5, height: 1.4,
+              fontSize: 14, height: 1.4,
               color: estSombre ? const Color(0xFFF0D9A8) : const Color(0xFF7A4B00)),
         )),
       ]),
@@ -725,7 +725,7 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
         decoration: BoxDecoration(
           color: fondCarte,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(4),
           border: Border.all(
               color: choisi ? (estSombre ? const Color(0xFF7FB2F0) : AppTheme.primary) : bordureCarte,
               width: choisi ? 2 : 1),
@@ -743,16 +743,16 @@ class _TachPayEcranPaiementState extends State<TachPayEcranPaiement> {
             if (!widget.estOuvert(o.code))
               const Padding(padding: EdgeInsets.only(top: 3),
                 child: Text('Pas encore activé par votre établissement',
-                    style: TextStyle(fontSize: 11.5, color: Color(0xFFB26A00))))
+                    style: TextStyle(fontSize: 14, color: Color(0xFFB26A00))))
             else if (o.aUnNumeroDEncaissement)
               Padding(padding: const EdgeInsets.only(top: 3),
                 child: Text('Encaissement : ${o.numero}',
-                    style: TextStyle(fontSize: 11.5,
+                    style: TextStyle(fontSize: 14,
                         color: estSombre ? Colors.grey.shade400 : Colors.grey.shade600)))
             else
               Padding(padding: const EdgeInsets.only(top: 3),
                 child: Text('Compte d’encaissement non encore publié',
-                    style: TextStyle(fontSize: 11.5, color: Color(0xFFB26A00)))),
+                    style: TextStyle(fontSize: 14, color: Color(0xFFB26A00)))),
           ])),
           Icon(Icons.chevron_right, color: estSombre ? Colors.grey.shade400 : Colors.grey),
         ]),
@@ -904,7 +904,7 @@ class _TachPayEcranConfirmationState extends State<TachPayEcranConfirmation> {
       } else if (resultat == 'partagé') {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Partage ouvert — sauvegardez dans Fichiers'),
+            content: Text('Partage ouvert : sauvegardez dans Fichiers'),
             duration: Duration(seconds: 3),
           ),
         );
@@ -954,30 +954,30 @@ class _TachPayEcranConfirmationState extends State<TachPayEcranConfirmation> {
             ),
             const SizedBox(height: 18),
             Text(widget.estBonDeCaisse ? 'Votre bon de caisse' : 'Paiement initié',
-                style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text(
                 widget.estBonDeCaisse
                     ? 'Présentez-le au guichet et réglez en espèces.'
                     : 'Référence ${widget.reference}',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade600)),
             const SizedBox(height: 24),
 
             Container(width: double.infinity, padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                   color: estSombre ? const Color(0xFF1B2534) : Colors.white,
-                  borderRadius: BorderRadius.circular(14)),
+                  borderRadius: BorderRadius.circular(4)),
               child: Column(children: [
                 if (_generationBon) const Padding(padding: EdgeInsets.symmetric(vertical: 10),
-                    child: CircularProgressIndicator(color: AppTheme.primary))
+                    child: CircularProgressIndicator())
                 else if (_bons == null || _bons!.isEmpty)
                   Text(_message ??
                           (widget.estBonDeCaisse
                               ? 'Aucun bon n’a pu être émis pour ces frais.'
                               : 'Le bon sera disponible dès la confirmation du paiement.'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13))
+                      style: TextStyle(color: Colors.grey.shade600, fontSize: 14))
                 else
                   ..._bons!.map((bon) => ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -997,8 +997,8 @@ class _TachPayEcranConfirmationState extends State<TachPayEcranConfirmation> {
                                     onPressed: () => _voirPdf(bon),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.download_rounded,
-                                        color: AppTheme.primary),
+                                    icon: Icon(Icons.download_rounded,
+                                        color: AppTheme.accentLisible(context, AppTheme.primary)),
                                     tooltip: 'Télécharger le bon ${bon.numero}',
                                     onPressed: () => _telechargerPdf(bon),
                                   ),
@@ -1012,10 +1012,10 @@ class _TachPayEcranConfirmationState extends State<TachPayEcranConfirmation> {
             SizedBox(width: double.infinity, height: 50,
               child: ElevatedButton(
                 onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
-                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primary,
+                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.bleuPlein(context),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
-                child: const Text('Terminer', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4))),
+                child: const Text('Terminer', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               )),
           ]),
         ),
@@ -1038,10 +1038,10 @@ class _VueErreur extends StatelessWidget {
         const Icon(Icons.cloud_off_rounded, size: 54, color: Colors.grey),
         const SizedBox(height: 14),
         Text(message, textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, color: Colors.black87)),
+            style: TextStyle(fontSize: 14, color: AppTheme.textPrimaryOf(context))),
         const SizedBox(height: 20),
         ElevatedButton(onPressed: onReessayer,
-          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primary,
+          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.bleuPlein(context),
               foregroundColor: Colors.white),
           child: const Text('Réessayer')),
       ])));

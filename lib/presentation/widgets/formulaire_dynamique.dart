@@ -434,7 +434,7 @@ class SelecteurAnnee extends StatelessWidget {
             ? 'Chargement…'
             : vide
                 ? 'Aucune année académique ouverte'
-                : '— Sélectionner —',
+                : 'Sélectionner',
       ),
       items: [
         for (final a in annees)
@@ -478,7 +478,7 @@ class SelecteurCours extends StatelessWidget {
           color: AppTheme.iconAccent(context),
         ),
       ),
-      hint: const Text('— Sélectionner —'),
+      hint: const Text('Sélectionner'),
       items: cours.entries
           .map((e) => DropdownMenuItem(
                 value: e.key,

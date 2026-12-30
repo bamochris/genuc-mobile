@@ -170,7 +170,7 @@ class _SupportsEtudiantScreenState extends State<SupportsEtudiantScreen> {
                         child: Text(
                           'Affichage limité au cours choisi depuis votre horaire.',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 14,
                             color: AppTheme.textSecondaryOf(context),
                           ),
                         ),
@@ -186,10 +186,10 @@ class _SupportsEtudiantScreenState extends State<SupportsEtudiantScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                '$total support${total > 1 ? 's' : ''} · '
+                '$total support${total > 1 ? 's' : ''}, '
                 '${affiches.length} cours',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 14,
                   color: AppTheme.textMutedOf(context),
                 ),
               ),
@@ -268,15 +268,15 @@ class _CarteCours extends StatelessWidget {
         children: [
           Text(
             cours.texte('coursTitre', defaut: 'Cours'),
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           Text(
             [
               if (code.isNotEmpty) code,
               cours.texte('professeurNom', defaut: 'Enseignant à désigner'),
-            ].join(' · '),
+            ].join(', '),
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textMutedOf(context),
             ),
           ),
@@ -297,7 +297,7 @@ class _CarteCours extends StatelessWidget {
             Text(
               'Aucun support déposé pour ce cours à ce jour.',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: AppTheme.textMutedOf(context),
               ),
             )
@@ -327,7 +327,7 @@ class _CarteCours extends StatelessWidget {
       _jours[jourBrut] ?? jourBrut,
       creneau,
       seance.texte('salleNom'),
-    ].where((v) => v.isNotEmpty).join(' · ');
+    ].where((v) => v.isNotEmpty).join(', ');
   }
 }
 
@@ -346,12 +346,12 @@ class _Pastille extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: fond,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         texte,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
           color: texteCouleur,
         ),
@@ -375,7 +375,7 @@ class _LigneSupport extends StatelessWidget {
     final seance = SeanceSupport.depuis(support);
 
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(4),
       onTap: onOuvrir,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -383,7 +383,6 @@ class _LigneSupport extends StatelessWidget {
           children: [
             IconePlaque(
               icone: _icone(type),
-              couleur: AppTheme.statutBleu,
               taille: 38,
             ),
             const SizedBox(width: 12),
@@ -408,7 +407,7 @@ class _LigneSupport extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         color: AppTheme.textSecondaryOf(context),
                       ),
                     ),
@@ -417,9 +416,9 @@ class _LigneSupport extends StatelessWidget {
                       type,
                       if (taille is num) _tailleLisible(taille.toInt()),
                       if (creeLe != null) formatDateObjet(creeLe),
-                    ].join(' · '),
+                    ].join(', '),
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 14,
                       color: AppTheme.textMutedOf(context),
                     ),
                   ),
@@ -435,7 +434,7 @@ class _LigneSupport extends StatelessWidget {
                       'Séance en cours : pages ${seance.debut} à ${seance.fin}'
                       '${seance.nombrePages != null ? ' sur ${seance.nombrePages}' : ''}',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.statutBleu,
                       ),
@@ -444,7 +443,7 @@ class _LigneSupport extends StatelessWidget {
                       'Vous pouvez lire tout le document ; au-delà de la page '
                       "${seance.fin}, cela n'a pas encore été enseigné.",
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 14,
                         color: AppTheme.textMutedOf(context),
                       ),
                     ),

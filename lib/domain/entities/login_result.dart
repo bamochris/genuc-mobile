@@ -19,3 +19,10 @@ class LoginMfaRequired extends LoginResult {
   final String challengeToken;
   const LoginMfaRequired(this.challengeToken);
 }
+
+/// Le rôle impose la vérification en deux étapes et le compte ne l'a pas :
+/// elle s'active avant l'ouverture de la session.
+class LoginEnrolementRequis extends LoginResult {
+  final String jeton;
+  const LoginEnrolementRequis(this.jeton);
+}

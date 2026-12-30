@@ -392,7 +392,8 @@ class ProfesseurPedagogieService extends ServiceApi {
   // ─── Barèmes ───────────────────────────────────────────────
 
   Future<List<Fiche>> baremes(String professeurId) =>
-      listeDe(ApiEndpoints.baremesProfesseur(professeurId));
+      listeDe(ApiEndpoints.baremesProfesseur(professeurId))
+          .then(marquerDoublons);
 
   Future<Fiche> creerBareme(Map<String, dynamic> donnees) =>
       poster(ApiEndpoints.baremes, corps: donnees);
@@ -446,7 +447,8 @@ class ProfesseurPedagogieService extends ServiceApi {
   Future<List<Fiche>> stagesAValider(String professeurId) =>
       listeDe(ApiEndpoints.stagesValidation(professeurId));
 
-  Future<Fiche> validerStage(String id) => corriger(ApiEndpoints.stageValider(id));
+  Future<Fiche> validerStage(String id) => 
+      corriger(ApiEndpoints.stageValider(id), corps: const {});
 
   Future<Fiche> rejeterStage(String id, String motif) => corriger(
         ApiEndpoints.stageRejeter(id),
@@ -462,13 +464,10 @@ class ProfesseurPedagogieService extends ServiceApi {
   Future<List<Fiche>> rapportsStages(String professeurId) =>
       listeDe(ApiEndpoints.stagesRapports(professeurId));
 
-  Future<Fiche> validerRapportStage(String id, {String? commentaire, num? note}) =>
-      corriger(
+  /// [id] : celui du stage, que la liste des rapports rend tel quel.
+  Future<Fiche> validerRapportStage(String id, String avis) => poster(
         ApiEndpoints.stageRapportValider(id),
-        corps: {
-          'commentaire': ?commentaire,
-          'note': ?note,
-        },
+        corps: {'avis': avis},
       );
 
   // ─── Recherche scientifique ────────────────────────────────
@@ -498,9 +497,6 @@ class ProfesseurPedagogieService extends ServiceApi {
       poster(ApiEndpoints.laboratoires, corps: donnees);
 
   // ─── Calendrier et compte ──────────────────────────────────
-
-  Future<List<Fiche>> calendrier(String universiteId) =>
-      listeDe(ApiEndpoints.calendrierUniversite(universiteId));
 
   /// Cours confiés, volume et étape du visa. `totalArrete` cumule les heures
   /// arrêtées de la même année : seules celles-là sont acquises.
@@ -624,3 +620,17 @@ class ProfesseurPedagogieService extends ServiceApi {
         contexte: 'La leçon n\'a pas pu être supprimée.',
       );
 }
+
+/// Le calcul retient la pondération modifiée en dernier pour un cours : les
+/// autres reçoivent `doublon: true`.
+List<Fiche> marquerDoublons(List<Fiche> baremes) => [
+      for (final b in baremes)
+        Fiche({
+          ...b.donnees,
+          'doublon': baremes.any((x) =>
+              b.texte('coursId').isNotEmpty &&
+              x.texte('coursId') == b.texte('coursId') &&
+              x.id != b.id &&
+              x.texte('modifieLe').compareTo(b.texte('modifieLe')) > 0),
+        }),
+    ];

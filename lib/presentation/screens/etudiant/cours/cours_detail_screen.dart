@@ -240,14 +240,14 @@ class _LigneSupport extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(4),
         onTap: onOuvrir,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           child: Row(
             children: [
               Icon(Icons.description_rounded,
-                  size: 22, color: AppTheme.primary),
+                  size: 22, color: AppTheme.accentLisible(context, AppTheme.primary)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -261,7 +261,7 @@ class _LigneSupport extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 14,
                               color: AppTheme.textSecondaryOf(context))),
                   ],
                 ),
@@ -289,19 +289,15 @@ class _EnTeteCours extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primary, AppTheme.primaryDark],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(16),
+        color: AppTheme.primary,
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             cours.code,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 11),
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 14),
           ),
           const SizedBox(height: 2),
           Text(
@@ -331,14 +327,14 @@ class _EnTeteCours extends StatelessWidget {
                 '${progression.round()}%',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: progression / 100,
               minHeight: 8,
@@ -375,11 +371,9 @@ class _LeconTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final couleur = lecon.estComplete ? AppTheme.success : AppTheme.primary;
-
     return InkWell(
       onTap: lecon.estComplete ? null : onMarquerComplete,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(4),
       child: Opacity(
         // Une lecon que le professeur n'a pas encore ouverte reste LISIBLE et
         // cliquable — l'etudiant peut prendre de l'avance. Elle s'affiche
@@ -389,7 +383,7 @@ class _LeconTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
-            IconePlaque(icone: _iconeType(), couleur: couleur, taille: 38),
+            IconePlaque(icone: _iconeType(), taille: 38),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -409,10 +403,10 @@ class _LeconTile extends StatelessWidget {
                   if (!lecon.ouverte) ...[
                     const SizedBox(height: 2),
                     Text(
-                      'Pas encore ouverte — ne compte pas dans votre progression',
+                      'Pas encore ouverte : ne compte pas dans votre progression',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: AppTheme.textSecondaryOf(context),
-                            fontSize: 11,
+                            fontSize: 14,
                           ),
                     ),
                   ],
@@ -423,12 +417,12 @@ class _LeconTile extends StatelessWidget {
                       [lecon.dureeAffichee, lecon.description]
                           .whereType<String>()
                           .where((s) => s.isNotEmpty)
-                          .join(' • '),
+                          .join(', '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: AppTheme.textSecondaryOf(context),
-                            fontSize: 11,
+                            fontSize: 14,
                           ),
                     ),
                   ],
@@ -443,7 +437,7 @@ class _LeconTile extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.done_rounded, size: 18),
                 tooltip: 'Marquer complétée',
-                color: AppTheme.primary,
+                color: AppTheme.accentLisible(context, AppTheme.primary),
                 onPressed: onMarquerComplete,
               ),
           ],

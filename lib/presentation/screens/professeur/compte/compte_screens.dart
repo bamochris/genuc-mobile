@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/calendrier_academique.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../data/services/appel_api.dart';
+import '../../../../data/services/commun_service.dart';
 import '../../../../data/services/professeur_pedagogie_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/theme_provider.dart';
@@ -25,34 +27,27 @@ class CalendrierScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final service = context.read<ProfesseurPedagogieService>();
-    final universiteId = context.read<AuthProvider>().user?.universiteId ?? '';
+    final commun = context.read<CommunService>();
 
     return EcranRessource(
       titre: 'Calendrier académique',
       sousTitre: 'Sessions, congés et échéances',
       messageVide: 'Aucune date publiée pour cette année.',
-      charger: () => service.calendrier(universiteId),
+      charger: () async =>
+          (await commun.calendrier()).liste('evenements'),
       description: DescriptionFiche(
         icone: Icons.event_note_rounded,
-        titre: (f) => f.texte('titre', alias: const ['libelle'], defaut: 'Échéance'),
+        titre: (f) => f.texte('titre', defaut: 'Échéance'),
         sousTitre: (f) => f.texteOuNul('description'),
         statut: (f) => _statutPeriode(f),
         details: (f) => [
+          LigneDetail(libelle: 'Période', valeur: periodeEvenement(f)),
           LigneDetail(
-            libelle: 'Du',
-            valeur: formatDate(f.texteOuNul('dateDebut', alias: const ['date'])),
+            libelle: 'Type',
+            valeur: typesEvenement[f.texte('type')] ?? f.texte('type'),
           ),
-          if (f.texteOuNul('dateFin') != null)
-            LigneDetail(
-              libelle: 'Au',
-              valeur: formatDate(f.texteOuNul('dateFin')),
-            ),
-          if (f.texte('type').isNotEmpty)
-            LigneDetail(
-              libelle: 'Type',
-              valeur: f.texte('type').replaceAll('_', ' '),
-            ),
+          if (f.booleen('suspendCours'))
+            const LigneDetail(libelle: 'Cours', valeur: 'suspendus'),
         ],
       ),
     );
@@ -61,16 +56,14 @@ class CalendrierScreen extends StatelessWidget {
   /// Situe la période par rapport à aujourd'hui : c'est la seule information
   /// que l'enseignant cherche en ouvrant ce calendrier.
   static (String, Color)? _statutPeriode(Fiche f) {
-    final debut = f.date('dateDebut', alias: const ['date']);
-    final fin = f.date('dateFin') ?? debut;
-    if (debut == null) return null;
-
-    final maintenant = DateTime.now();
-    if (fin != null && fin.isBefore(maintenant)) {
+    final debut = f.texte('dateDebut');
+    if (debut.isEmpty) return null;
+    final jour = isoJour(DateTime.now());
+    if (f.texte('dateFin', defaut: debut).compareTo(jour) < 0) {
       return ('Passé', AppTheme.statutNavy);
     }
-    if (debut.isAfter(maintenant)) return ('À venir', AppTheme.statutBleu);
-    return ('En cours', AppTheme.statutVert);
+    if (debut.compareTo(jour) > 0) return ('À venir', AppTheme.statutBleu);
+    return ('En cours', AppTheme.statutBleu);
   }
 }
 
@@ -111,7 +104,8 @@ class MaChargeHoraireScreen extends StatelessWidget {
           if (f.texte('semestre').isNotEmpty)
             LigneDetail(libelle: 'Semestre', valeur: f.texte('semestre')),
           LigneDetail(
-            libelle: 'Total arrêté ${f.texte('anneeAcademique')}',
+            libelle: 'Total arrêté ${f.texte('anneeAcademique')}-'
+                '${f.entier('anneeAcademique') + 1}',
             valeur: '${f.entier('totalArrete')} h${professeur ? ' sur 180 h' : ''}',
           ),
           if (f.texte('motifRejet').isNotEmpty)
@@ -153,7 +147,7 @@ class MesContratsScreen extends StatelessWidget {
             valeur: [
               formatDate(f.texteOuNul('dateDebut')),
               formatDate(f.texteOuNul('dateFin')),
-            ].where((d) => d != '—').join(' → '),
+            ].where((d) => d != '–').join(' au '),
           ),
           if (f.decimalOuNul('salaireBrut', alias: const ['salaire']) != null)
             LigneDetail(
@@ -274,31 +268,26 @@ class _MonEvaluationScreenState extends State<MonEvaluationScreen> {
             RangeeKpi(
               tuiles: [
                 TuileKpi(
-                  icone: Icons.star_rounded,
-                  valeur: globale == null ? '—' : globale.toStringAsFixed(1),
+                  valeur: globale == null ? '–' : globale.toStringAsFixed(1),
                   libelle: 'Moyenne générale',
                   detail: 'sur 5',
-                  couleur: AppTheme.statutOrange,
                 ),
                 TuileKpi(
-                  icone: Icons.rate_review_rounded,
                   valeur: '${_evaluations.length}',
                   libelle: 'Évaluations reçues',
-                  couleur: AppTheme.statutBleu,
                 ),
               ],
             ),
             const SizedBox(height: 20),
             const EnteteSection(
               titre: 'Par critère',
-              icone: Icons.insights_rounded,
             ),
             for (final entree in _criteres.entries) ...[
               CartePortail(
                 child: BarreProgression(
                   // Les notes sont sur 5 : la barre attend une fraction.
                   valeur: (moyennes[entree.key] ?? 0) / 5,
-                  libelle: '${entree.value} — '
+                  libelle: '${entree.value} : '
                       '${(moyennes[entree.key] ?? 0).toStringAsFixed(1)} / 5',
                   couleur: AppTheme.statutBleu,
                 ),
@@ -308,7 +297,6 @@ class _MonEvaluationScreenState extends State<MonEvaluationScreen> {
             const SizedBox(height: 10),
             const EnteteSection(
               titre: 'Commentaires',
-              icone: Icons.forum_rounded,
             ),
             ..._commentaires(context),
           ],
@@ -383,7 +371,6 @@ class _ParametresProfesseurScreenState
     extends State<ParametresProfesseurScreen> {
   final _telephone = TextEditingController();
   final _adresse = TextEditingController();
-  final _bureau = TextEditingController();
 
   bool _chargement = true;
   bool _enregistrement = false;
@@ -403,7 +390,6 @@ class _ParametresProfesseurScreenState
   void dispose() {
     _telephone.dispose();
     _adresse.dispose();
-    _bureau.dispose();
     super.dispose();
   }
 
@@ -420,7 +406,6 @@ class _ParametresProfesseurScreenState
       setState(() {
         _telephone.text = compte.texte('telephone');
         _adresse.text = compte.texte('adresse');
-        _bureau.text = compte.texte('bureau');
         _chargement = false;
       });
     } on ApiException catch (e) {
@@ -468,7 +453,7 @@ class _ParametresProfesseurScreenState
                   Text(
                     user?.email ?? '',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 14,
                       color: AppTheme.textSecondaryOf(context),
                     ),
                   ),
@@ -478,7 +463,6 @@ class _ParametresProfesseurScreenState
             const SizedBox(height: 20),
             const EnteteSection(
               titre: 'Mes coordonnées',
-              icone: Icons.contact_mail_rounded,
             ),
             CartePortail(
               child: Column(
@@ -487,11 +471,6 @@ class _ParametresProfesseurScreenState
                     controller: _telephone,
                     keyboardType: TextInputType.phone,
                     decoration: const InputDecoration(labelText: 'Téléphone'),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _bureau,
-                    decoration: const InputDecoration(labelText: 'Bureau'),
                   ),
                   const SizedBox(height: 14),
                   TextField(
@@ -504,24 +483,21 @@ class _ParametresProfesseurScreenState
               ),
             ),
             const SizedBox(height: 20),
-            const EnteteSection(titre: 'Apparence', icone: Icons.palette_rounded),
+            const EnteteSection(titre: 'Apparence',),
             CartePortail(
               child: SegmentedButton<ThemeMode>(
                 segments: const [
                   ButtonSegment(
                     value: ThemeMode.system,
                     label: Text('Système'),
-                    icon: Icon(Icons.brightness_auto_rounded, size: 16),
                   ),
                   ButtonSegment(
                     value: ThemeMode.light,
                     label: Text('Clair'),
-                    icon: Icon(Icons.light_mode_rounded, size: 16),
                   ),
                   ButtonSegment(
                     value: ThemeMode.dark,
                     label: Text('Sombre'),
-                    icon: Icon(Icons.dark_mode_rounded, size: 16),
                   ),
                 ],
                 selected: {themeProvider.themeMode},
@@ -531,7 +507,7 @@ class _ParametresProfesseurScreenState
               ),
             ),
             const SizedBox(height: 20),
-            const EnteteSection(titre: 'Sécurité', icone: Icons.lock_rounded),
+            const EnteteSection(titre: 'Sécurité',),
             CartePortail(
               padding: EdgeInsets.zero,
               child: ListTile(
@@ -574,7 +550,6 @@ class _ParametresProfesseurScreenState
         {
           'telephone': _telephone.text.trim(),
           'adresse': _adresse.text.trim(),
-          'bureau': _bureau.text.trim(),
         },
       );
       if (!mounted) return;

@@ -1,17 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/errors/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/utils/responsive.dart';
+import '../../../../data/models/etudiant/paiement.dart';
+import '../../../../data/services/appel_api.dart';
+import '../../../../data/services/etudiant_academique_service.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/student_provider.dart';
-import '../../../widgets/etat_widgets.dart';
+import '../../../widgets/formulaire_dynamique.dart';
 import '../../../widgets/portail_widgets.dart';
 
-/// Écran de demande de remboursement pour l'étudiant.
-///
-/// Permet à l'étudiant de sélectionner un paiement validé et de soumettre
-/// une demande de remboursement avec un motif. Correspond à l'endpoint
-/// `POST /api/remboursements/demander` du backend.
+(String, Color) statutRemboursement(String code) => switch (code) {
+      'EN_ATTENTE' => ('En attente', AppTheme.statutOrange),
+      'VERIFIE' => ('Vérifié', AppTheme.statutBleu),
+      'MOTIF_VALIDE' => ('Motif validé', AppTheme.statutBleu),
+      'AUTORISE' => ('Autorisé', AppTheme.statutBleu),
+      'EXECUTE' => ('Remboursé', AppTheme.statutVert),
+      'REJETE' => ('Rejeté', AppTheme.statutRouge),
+      _ => (code.replaceAll('_', ' '), AppTheme.statutNavy),
+    };
+
+/// Seul un paiement validé, versé en espèces, et qu'aucune demande en cours ne
+/// vise déjà peut être remboursé.
+List<Paiement> paiementsRemboursables(
+  List<Paiement> paiements,
+  List<Fiche> demandes,
+) {
+  final vises = {
+    for (final d in demandes)
+      if (!const {'EXECUTE', 'REJETE'}.contains(d.texte('statut')))
+        d.texte('paiementId'),
+  };
+  return paiements
+      .where((p) =>
+          p.estValide && p.modePaiement == 'ESPECES' && !vises.contains('${p.id}'))
+      .toList();
+}
+
 class RemboursementScreen extends StatefulWidget {
   const RemboursementScreen({super.key});
 
@@ -20,270 +48,175 @@ class RemboursementScreen extends StatefulWidget {
 }
 
 class _RemboursementScreenState extends State<RemboursementScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _motifController = TextEditingController();
-  int? _selectedPaiementId;
-  bool _submitting = false;
+  List<Fiche> _demandes = const [];
+  bool _chargement = true;
+  bool _envoi = false;
+  String? _erreur;
   String? _message;
-  bool _isError = false;
+  bool _messageSucces = true;
 
   @override
-  void dispose() {
-    _motifController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _charger());
   }
 
-  Future<void> _soumettre() async {
-    if (!_formKey.currentState!.validate() || _selectedPaiementId == null) return;
-
+  Future<void> _charger() async {
+    final service = context.read<EtudiantAcademiqueService>();
+    final paiements = context.read<StudentProvider>();
+    final user = context.read<AuthProvider>().user;
     setState(() {
-      _submitting = true;
-      _message = null;
+      _chargement = true;
+      _erreur = null;
     });
-
     try {
-      final studentProvider = context.read<StudentProvider>();
-      await studentProvider.demanderRemboursement(
-        paiementId: _selectedPaiementId!,
-        motif: _motifController.text.trim(),
-      );
+      await paiements.loadSituationFinanciere();
+      final reponse =
+          await service.remboursements(await service.etudiantIdDe(user));
+      if (!mounted) return;
+      setState(() {
+        _demandes = reponse.liste('demandes');
+        _erreur = paiements.error;
+        _chargement = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _erreur = e.message;
+        _chargement = false;
+      });
+    }
+  }
 
-      if (mounted) {
-        setState(() {
-          _message = 'Votre demande de remboursement a été soumise avec succès.';
-          _isError = false;
-          _motifController.clear();
-          _selectedPaiementId = null;
-        });
-      }
+  Future<void> _demander(List<Paiement> eligibles) async {
+    final valeurs = await DialogueFormulaire.ouvrir(
+      context,
+      titre: 'Demander un remboursement',
+      libelleValidation: 'Envoyer la demande',
+      champs: [
+        ChampFormulaire(
+          cle: 'paiementId',
+          libelle: 'Paiement concerné',
+          type: TypeChamp.liste,
+          obligatoire: true,
+          options: {
+            for (final p in eligibles)
+              '${p.id}': '${formatMontant(p.montant, p.devise)}, '
+                  '${formatDate(p.datePaiement)}, ${p.reference}',
+          },
+        ),
+        const ChampFormulaire(
+          cle: 'motif',
+          libelle: 'Motif',
+          type: TypeChamp.multiligne,
+          obligatoire: true,
+          indice: 'Expliquez pourquoi vous demandez ce remboursement.',
+        ),
+      ],
+    );
+    if (valeurs == null || !mounted) return;
+    final motif = valeurs['motif'].toString().trim();
+    if (motif.length < 10) {
+      setState(() {
+        _message = 'Le motif doit contenir au moins 10 caractères.';
+        _messageSucces = false;
+      });
+      return;
+    }
+
+    setState(() => _envoi = true);
+    try {
+      await context.read<StudentProvider>().demanderRemboursement(
+            paiementId: int.parse(valeurs['paiementId'].toString()),
+            motif: motif,
+          );
+      if (!mounted) return;
+      setState(() {
+        _message = 'Demande envoyée.';
+        _messageSucces = true;
+      });
+      await _charger();
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _message = 'Erreur : ${e.toString()}';
-          _isError = true;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _message = e is ApiException ? e.message : e.toString();
+        _messageSucces = false;
+      });
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() => _envoi = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final studentProvider = context.watch<StudentProvider>();
-    final paiementsValides = studentProvider.paiementsValides;
+    final eligibles = paiementsRemboursables(
+      context.watch<StudentProvider>().historiquePaiements,
+      _demandes,
+    );
 
     return PagePortail(
-      titre: 'Demander un remboursement',
-      corps: RefreshIndicator(
-        onRefresh: () => studentProvider.loadSituationFinanciere(),
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            // Info banner
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.info.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.info.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.info_outline_rounded, color: AppTheme.info, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Sélectionnez un paiement validé et expliquez la raison de votre demande. '
-                      'Le service social et l\'administration traiteront votre requête.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppTheme.textSecondaryOf(context),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+      titre: 'Mes remboursements',
+      onRafraichir: _charger,
+      boutonPrincipal: _chargement || _erreur != null || eligibles.isEmpty
+          ? null
+          : ElevatedButton(
+              onPressed: _envoi ? null : () => _demander(eligibles),
+              child: Text(_envoi ? 'Envoi…' : 'Demander un remboursement'),
             ),
-
-            const SizedBox(height: 20),
-
-            // Message de statut
-            if (_message != null) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: (_isError ? AppTheme.error : AppTheme.accentLight)
-                      .withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: (_isError ? AppTheme.error : AppTheme.accentLight)
-                        .withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Text(_message!, style: TextStyle(
-                  color: AppTheme.accentLisible(
-                      context, _isError ? AppTheme.error : AppTheme.accent),
-                  fontSize: 13,
-                )),
+      corps: EtatRequete(
+        chargement: _chargement,
+        erreur: _erreur,
+        vide: false,
+        onReessayer: _charger,
+        enfant: ListView(
+          padding: Responsive.margePage(context),
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            if (_message != null)
+              BandeauMessage(
+                message: _message!,
+                succes: _messageSucces,
+                onFermer: () => setState(() => _message = null),
               ),
-              const SizedBox(height: 16),
-            ],
-
-            // Formulaire
-            Form(
-              key: _formKey,
+            CartePortail(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Paiement à rembourser',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                  const EnteteSection(titre: 'Comment ça se passe'),
+                  const Text(
+                    'Seul un paiement versé en espèces peut être remboursé. La '
+                    'caisse vérifie le paiement, le département valide le '
+                    'motif, puis l\'administration autorise le remboursement.',
                   ),
-                  const SizedBox(height: 8),
-
-                  if (studentProvider.isLoading)
-                    const EtatChargement(message: 'Chargement de vos paiements…')
-                  else if (paiementsValides.isEmpty)
-                    const EtatVide(
-                      icon: Icons.check_circle_outline_rounded,
-                      titre: 'Aucun paiement éligible',
-                      message: 'Vous n\'avez aucun paiement validé pouvant faire l\'objet d\'un remboursement.',
-                    )
-                  else
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppTheme.borderOf(context)),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        children: paiementsValides.map((p) {
-                          final selected = _selectedPaiementId == p.id;
-                          return InkWell(
-                            onTap: () => setState(() => _selectedPaiementId = p.id),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? AppTheme.primary.withValues(alpha: 0.08)
-                                    : null,
-                                border: Border(
-                                  bottom: BorderSide(color: AppTheme.borderOf(context)),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    selected
-                                        ? Icons.radio_button_checked_rounded
-                                        : Icons.radio_button_off_rounded,
-                                    color: selected ? AppTheme.primary : AppTheme.textMutedOf(context),
-                                    size: 22,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          p.reference,
-                                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '${formatDate(p.datePaiement)} • ${p.libelleMode}',
-                                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                            color: AppTheme.textSecondaryOf(context),
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    formatMontant(p.montant, p.devise),
-                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-
-                  if (_selectedPaiementId == null && paiementsValides.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'Sélectionnez un paiement dans la liste ci-dessus.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppTheme.ambreTexteOf(context),
-                        fontSize: 11,
-                      ),
+                  if (eligibles.isEmpty) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Vous n\'avez aucun paiement remboursable pour le moment.',
                     ),
                   ],
-
-                  const SizedBox(height: 20),
-
-                  Text(
-                    'Motif de la demande',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            CartePortail(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const EnteteSection(titre: 'Mes demandes'),
+                  if (_demandes.isEmpty)
+                    const Text('Vous n\'avez fait aucune demande.'),
+                  for (final d in _demandes)
+                    LigneListe(
+                      titre: formatMontant(
+                          d.decimal('montant'), d.texteOuNul('devise')),
+                      detail: [
+                        'Demandé le ${formatDate(d.texteOuNul('dateDemande'))}',
+                        d.texte('paiementReference'),
+                        d.texte('motif'),
+                      ].where((t) => t.isNotEmpty).join('\n'),
+                      droite: statutRemboursement(d.texte('statut')).$1,
+                      couleurDroite: statutRemboursement(d.texte('statut')).$2,
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _motifController,
-                    maxLines: 4,
-                    decoration: InputDecoration(
-                      hintText: 'Expliquez la raison de votre demande de remboursement…',
-                      hintStyle: TextStyle(color: AppTheme.textMutedOf(context)),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Veuillez saisir un motif';
-                      }
-                      if (value.trim().length < 10) {
-                        return 'Le motif doit contenir au moins 10 caractères';
-                      }
-                      return null;
-                    },
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _submitting ? null : _soumettre,
-                      icon: _submitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send_rounded),
-                      label: Text(_submitting ? 'Envoi en cours…' : 'Soumettre la demande'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),

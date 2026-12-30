@@ -208,7 +208,10 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
     setState(() => _chargementEtudiants = true);
 
     try {
-      final inscrits = await _service.etudiantsDeLaClasse(classe);
+      final tous = await _service.etudiantsDeLaClasse(classe);
+      final inscrits = tous
+          .where((e) => e.texte('anneeAcademique', defaut: annee) == annee)
+          .toList();
       final notes = await _service.notesDeLaClasse(classe, annee);
 
       final parInscription = <String, Fiche>{
@@ -239,6 +242,14 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
           );
         }).toList();
         _chargementEtudiants = false;
+        if (inscrits.isEmpty) {
+          final autres =
+              tous.map((e) => e.texte('anneeAcademique')).toSet().join(', ');
+          _message = 'Aucun étudiant de cette classe n\'est inscrit en $annee.'
+              '${autres.isEmpty ? '' : ' Ils sont inscrits en $autres : '
+                  'choisissez cette année académique.'}';
+          _messageSucces = false;
+        }
       });
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -355,12 +366,11 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
             label: const Text('Soumettre'),
           ),
       ],
-      floatingActionButton: _etudiants.isEmpty
+      boutonPrincipal: _etudiants.isEmpty
           ? null
-          : FloatingActionButton.extended(
+          : ElevatedButton(
               onPressed: () => _enregistrer(),
-              icon: const Icon(Icons.save_rounded),
-              label: const Text('Enregistrer'),
+              child: const Text('Enregistrer'),
             ),
       corps: EtatRequete(
         chargement: _chargement,
@@ -421,7 +431,7 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
               Text(
                 _ponderation!.libelle,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 14,
                   color: AppTheme.textMutedOf(context),
                 ),
               ),
@@ -460,7 +470,6 @@ class _SaisieNotesScreenState extends State<SaisieNotesScreen> {
                   titre:
                       '${_etudiants.length} étudiant'
                       '${_etudiants.length > 1 ? 's' : ''}',
-                  icone: Icons.edit_note_rounded,
                 ),
                 for (final etudiant in _etudiants) ...[
                   _LigneSaisie(
@@ -519,7 +528,7 @@ class _EtatEnregistrement extends StatelessWidget {
                   ? 'Enregistrement automatique…'
                   : 'Enregistré automatiquement à $heure',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: AppTheme.textMutedOf(context),
               ),
             ),
@@ -575,9 +584,9 @@ class _LigneSaisie extends StatelessWidget {
                       [
                         etudiant.matricule,
                         statutsCotes[etudiant.statut]?.$1 ?? '',
-                      ].where((v) => v.isNotEmpty).join(' · '),
+                      ].where((v) => v.isNotEmpty).join(', '),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 14,
                         color: AppTheme.textMutedOf(context),
                       ),
                     ),
@@ -585,7 +594,7 @@ class _LigneSaisie extends StatelessWidget {
                 ),
               ),
               Pastille(
-                texte: finale == null ? '—' : '${finale.toStringAsFixed(2)}/20',
+                texte: finale == null ? '–' : '${finale.toStringAsFixed(2)}/20',
                 couleur: finale == null
                     ? AppTheme.statutNavy
                     : (finale >= 10
@@ -633,9 +642,9 @@ class _LigneSaisie extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Moyenne annuelle : ${annuelle?.toStringAsFixed(2) ?? '—'}',
+            'Moyenne annuelle : ${annuelle?.toStringAsFixed(2) ?? '–'}',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               color: AppTheme.textSecondaryOf(context),
             ),
           ),

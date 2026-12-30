@@ -16,6 +16,7 @@ class AuthProvider extends ChangeNotifier {
   bool _sessionRestauree = false;
   String? _error;
   String? _mfaChallengeToken;
+  String? _enrolementToken;
 
   /// Appelé dès qu'une session s'ouvre — connexion, second facteur validé, ou
   /// session restaurée au démarrage.
@@ -84,16 +85,7 @@ class AuthProvider extends ChangeNotifier {
         password: password,
       );
 
-      switch (resultat) {
-        case LoginSuccess(user: final user):
-          _user = user;
-          onSessionOuverte?.call();
-          _mfaChallengeToken = null;
-          return true;
-        case LoginMfaRequired(challengeToken: final token):
-          _mfaChallengeToken = token;
-          return false;
-      }
+      return _appliquer(resultat);
     } on ApiException catch (e) {
       _error = e.message;
       _user = null;
@@ -107,6 +99,32 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  bool _appliquer(LoginResult resultat) {
+    _mfaChallengeToken = null;
+    _enrolementToken = null;
+    switch (resultat) {
+      case LoginSuccess(user: final user):
+        _user = user;
+        onSessionOuverte?.call();
+        return true;
+      case LoginMfaRequired(challengeToken: final token):
+        _mfaChallengeToken = token;
+        return false;
+      case LoginEnrolementRequis(jeton: final jeton):
+        _enrolementToken = jeton;
+        return false;
+    }
+  }
+
+  /// Vrai quand le compte doit activer la 2FA avant d'ouvrir sa session.
+  bool get enrolementRequis => _enrolementToken != null;
+
+  Future<TwoFactorSetup> demarrerEnrolement2fa() =>
+      repository.demarrerEnrolement2fa(_enrolementToken ?? '');
+
+  Future<String> confirmerEnrolement2fa(String code) =>
+      repository.confirmerEnrolement2fa(_enrolementToken ?? '', code);
+
   Future<bool> verifyMfa(String code) async {
     final challenge = _mfaChallengeToken;
     if (challenge == null) {
@@ -119,13 +137,10 @@ class AuthProvider extends ChangeNotifier {
     _error = null;
 
     try {
-      _user = await repository.verifyMfaAndLogin(
+      return _appliquer(await repository.verifyMfaAndLogin(
         mfaChallengeToken: challenge,
         code: code,
-      );
-      _mfaChallengeToken = null;
-      onSessionOuverte?.call();
-      return true;
+      ));
     } on ApiException catch (e) {
       _error = e.message;
       return false;
@@ -139,6 +154,7 @@ class AuthProvider extends ChangeNotifier {
 
   void annulerMfa() {
     _mfaChallengeToken = null;
+    _enrolementToken = null;
     _error = null;
     notifyListeners();
   }
@@ -171,15 +187,18 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// État 2FA du compte connecté.
-  Future<bool> statut2fa() => repository.statut2fa();
+  Future<Statut2fa> statut2fa() => repository.statut2fa();
 
   /// Démarre l'activation 2FA (secret + QR code à associer).
   Future<TwoFactorSetup> demarrerActivation2fa() =>
       repository.demarrerActivation2fa();
 
-  /// Valide le code saisi et active la 2FA.
-  Future<void> confirmerActivation2fa(String code) =>
+  /// Active la 2FA ; rend le code de secours.
+  Future<String> confirmerActivation2fa(String code) =>
       repository.confirmerActivation2fa(code);
+
+  Future<String> renouvelerCodeSecours(String code) =>
+      repository.renouvelerCodeSecours(code);
 
   /// Désactive la 2FA après vérification du code.
   Future<void> desactiver2fa(String code) =>

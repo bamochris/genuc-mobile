@@ -171,7 +171,7 @@ class _VieUniversitaireScreenState extends State<VieUniversitaireScreen>
                       club.texte('nom', defaut: 'Club'),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                     ),
                   ),
@@ -179,7 +179,6 @@ class _VieUniversitaireScreenState extends State<VieUniversitaireScreen>
                     const Pastille(
                       texte: 'Membre',
                       couleur: AppTheme.statutVert,
-                      icone: Icons.check_rounded,
                     ),
                 ],
               ),
@@ -188,7 +187,7 @@ class _VieUniversitaireScreenState extends State<VieUniversitaireScreen>
                 Text(
                   club.texte('description'),
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     color: AppTheme.textSecondaryOf(context),
                   ),
                 ),
@@ -277,7 +276,7 @@ class _VieUniversitaireScreenState extends State<VieUniversitaireScreen>
                 evenement.texte('titre', defaut: 'Événement'),
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontSize: 15,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
               ),
               if (evenement.texte('description').isNotEmpty) ...[
@@ -285,7 +284,7 @@ class _VieUniversitaireScreenState extends State<VieUniversitaireScreen>
                 Text(
                   evenement.texte('description'),
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     color: AppTheme.textSecondaryOf(context),
                   ),
                 ),
@@ -392,7 +391,7 @@ class _Meta extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           texte,
-          style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context)),
+          style: TextStyle(fontSize: 14, color: AppTheme.textSecondaryOf(context)),
         ),
       ],
     );
@@ -632,7 +631,7 @@ class _JobsUniversitairesScreenState extends State<JobsUniversitairesScreen>
                       titre(fiche),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                     ),
                   ),
@@ -730,7 +729,6 @@ class EvaluationEnseignantsScreen extends StatelessWidget {
       actions: [
         ActionFiche(
           libelle: 'Évaluer',
-          icone: Icons.rate_review_rounded,
           visiblePour: (f) => !f.booleen('complete', alias: const ['soumise']),
           executer: (contexte, fiche) async {
             final valeurs = await _formulaireEvaluation(contexte);
@@ -803,7 +801,7 @@ class _DialogueEvaluationState extends State<_DialogueEvaluation> {
           Text(
             entree.value,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPrimaryOf(context),
             ),

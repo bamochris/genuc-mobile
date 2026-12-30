@@ -284,7 +284,7 @@ class TachPayService {
         ? (e.response!.data['erreur']?.toString() ??
             e.response!.data['message']?.toString() ??
             'Erreur serveur')
-        : 'Serveur injoignable — vérifiez votre connexion';
+        : 'Serveur injoignable : vérifiez votre connexion';
     throw ApiException(msg, statusCode: code);
   }
 
