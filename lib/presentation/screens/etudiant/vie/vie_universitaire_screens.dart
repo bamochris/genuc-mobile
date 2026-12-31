@@ -67,10 +67,11 @@ class _VieUniversitaireScreenState extends State<VieUniversitaireScreen>
     final service = context.read<EtudiantAcademiqueService>();
     try {
       final resultats = await Future.wait([
-        service.clubs(universiteId).catchError((_) => <Fiche>[]),
-        service.evenementsCampus(universiteId).catchError((_) => <Fiche>[]),
+        // Une panne se dit : une liste vide se lirait « aucun club ».
+        service.clubs(universiteId),
+        service.evenementsCampus(universiteId),
         if (inscriptionId.isNotEmpty)
-          service.mesClubs(inscriptionId).catchError((_) => <Fiche>[])
+          service.mesClubs(inscriptionId)
         else
           Future.value(<Fiche>[]),
       ]);

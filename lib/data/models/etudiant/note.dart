@@ -56,7 +56,7 @@ class Note {
       noteMax: max,
       mention: mention,
       credits: json['credits'] ?? 0,
-      semestre: json['semestre'] ?? json['session'],
+      semestre: json['semestre']?.toString(),
       anneeAcademique: json['anneeAcademique'],
       estValide: (finale ?? 0) >= 10 && !estAjourne,
     );

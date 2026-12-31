@@ -72,7 +72,7 @@ class _SmartPresenceProfesseurScreenState
 
       if (courante == null) {
         // Aucune séance ouverte : proposer celles du jour.
-        final seances = await _api.getSeancesDuJour().catchError((_) => []);
+        final seances = await _api.getSeancesDuJour();
         if (!mounted) return;
         setState(() {
           _session = null;
@@ -131,17 +131,22 @@ class _SmartPresenceProfesseurScreenState
     if (session == null || !mounted) return;
     try {
       final statut = await _api.getStatutSession(session.sessionId);
-      final records = await _api
-          .getRecords(session.sessionId)
-          .catchError((_) => <dynamic>[]);
+      // Liste non reçue : garder la précédente, pas « personne n'a pointé ».
+      List<dynamic>? records;
+      try {
+        records = await _api.getRecords(session.sessionId);
+      } on ApiException {
+        records = null;
+      }
       if (!mounted) return;
       final maj = AttendanceSessionDto.fromJson(statut);
       setState(() {
         _session = maj;
         _pointages = records
-            .whereType<Map<String, dynamic>>()
-            .map(AttendanceRecordDto.fromJson)
-            .toList();
+                ?.whereType<Map<String, dynamic>>()
+                .map(AttendanceRecordDto.fromJson)
+                .toList() ??
+            _pointages;
       });
       _qrPayloadNotifier.value = maj.qrPayload;
       if (maj.statut != 'ACTIVE') _minuteur?.cancel();
